@@ -51,12 +51,14 @@ using(var disconnected = new Camera(true,valid:()=>false)) {
     try {disconnected.RequireNetwork();throw new Exception("changed network accepted");}
     catch(IOException){Check(!disconnected.Alive,"discard connection on network change");}
 }
+#if WINDOWS
 var p=await Preview.Local(Path.GetFullPath("artifacts/media/internal/"+shot.Main.Name),true,default);
 using(var jpg=new MemoryStream(Convert.FromBase64String(p.Image.Split(',')[1])))
 using(var bmp=new Bitmap(jpg)){
     var color=bmp.GetPixel(20,20);
     Check(p.Duration==10 && p.Position==1 && color.B>220 && color.R<16 && color.G<16,"blue at 10%, not red at zero");
 }
+#endif
 using (var bad=new HttpResponseMessage(HttpStatusCode.PartialContent){Content=new ByteArrayContent([1])})
 {
     bad.Content.Headers.ContentRange=new ContentRangeHeaderValue(0,0,9_000_000_000L);
@@ -152,6 +154,16 @@ foreach(string mode in new[]{"cut","disconnect","change","metadata","wrong-size"
     bool dispatched=mode is "refused" or "no-ack" or "disk-lock";
     Check(failed==(mode!="disk-lock") && source.Deletes==(dispatched?1:0) && !Directory.EnumerateFiles(dir,"*.part").Any(),mode);
     if(dispatched)Check(Directory.GetFiles(dir).Any(f=>File.ReadAllBytes(f).SequenceEqual(Source.Data)),"verified local copy remaining");
+}
+if (!OperatingSystem.IsWindows()) {
+    var source = new Source("ok");
+    var dir = Directory.CreateDirectory(Path.Combine(root,"replaced")).FullName;
+    var file = Path.Combine(dir,shot.Main.Name);
+    var transfer = new Transfer(source,p => {
+        if (p.Phase=="removing") { File.Delete(file); File.WriteAllBytes(file,[6,5,4,3,2,1]); }
+    });
+    try { await transfer.Run(shot,dir,true,TransferAction.Move,"video",default); throw new Exception("replacement accepted"); }
+    catch (InvalidDataException) { Check(source.Deletes==0,"Unix replacement prevents deletion"); }
 }
 if(args.Contains("--legacy")){
     using var cam=new Camera(true,16666,18081,true);

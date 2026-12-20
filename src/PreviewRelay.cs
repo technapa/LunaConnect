@@ -20,6 +20,7 @@ internal sealed class PreviewRelay : IAsyncDisposable
         life = CancellationTokenSource.CreateLinkedTokenSource(token);
         life.CancelAfter(TimeSpan.FromSeconds(31));
         listener.Start(4);
+        if (OperatingSystem.IsMacOS()) path += file.Video ? ".mp4" : file.Extension;
         Url = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}{path}";
         pump = Serve(camera, file, life.Token);
     }
@@ -60,20 +61,42 @@ internal sealed class PreviewRelay : IAsyncDisposable
             var request = Encoding.ASCII.GetString(header,0,length);
             if(!request.StartsWith($"GET {path} HTTP/1.",StringComparison.Ordinal) ||
                !request.EndsWith("\r\n\r\n",StringComparison.Ordinal)) return;
-            var range=Regex.Match(request,@"\r\nRange: bytes=(\d+)-\r\n",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+            var range=Regex.Match(request,@"\r\nRange: bytes=(\d+)-(\d*)\r\n",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
             long start=0;
             if(range.Success && !long.TryParse(range.Groups[1].Value,out start)) return;
             using var response = await camera.Range(file,start,token);
             var headers = response.Content.Headers;
             if(headers.ContentLength is not long size || size<=0 || headers.ContentEncoding.Count!=0) return;
             string status;
+            long? limit = null;
             if(response.StatusCode==HttpStatusCode.PartialContent && headers.ContentRange is {Unit:"bytes",Length:long total} r &&
                r.From==start && r.To==total-1 && total>start && size==total-start)
-                status=$"206 Partial Content\r\nContent-Range: bytes {start}-{total-1}/{total}";
+            {
+                // AVFoundation probes a bounded range (often bytes 0-1) before seeking.
+                long end = total - 1;
+                if (range.Success && range.Groups[2].Length > 0) {
+                    if (!long.TryParse(range.Groups[2].Value,out long requested) || requested < start) return;
+                    end = Math.Min(end, requested);
+                    limit = size = end-start+1;
+                }
+                status=$"206 Partial Content\r\nContent-Range: bytes {start}-{end}/{total}";
+            }
             else if(start==0 && response.StatusCode==HttpStatusCode.OK) status="200 OK";
             else return;
-            await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nConnection: close\r\nAccept-Ranges: bytes\r\nContent-Length: {size}\r\n\r\n"),token);
-            await response.Content.CopyToAsync(stream,token);
+            string content = file.Video ? "video/mp4" : file.Extension switch {
+                ".png"=>"image/png", ".heic"=>"image/heic", ".webp"=>"image/webp", _=>"image/jpeg" };
+            await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nConnection: close\r\nAccept-Ranges: bytes\r\nContent-Type: {content}\r\nContent-Length: {size}\r\n\r\n"),token);
+            if (limit == null) await response.Content.CopyToAsync(stream,token);
+            else {
+                await using var input = await response.Content.ReadAsStreamAsync(token);
+                var buf = new byte[65536];
+                for (long left=limit.Value; left>0;) {
+                    int n = await input.ReadAsync(buf.AsMemory(0,(int)Math.Min(left,buf.Length)),token);
+                    if (n==0) break;
+                    await stream.WriteAsync(buf.AsMemory(0,n),token);
+                    left-=n;
+                }
+            }
         }
         catch(Exception ex) when(ex is IOException or SocketException or HttpRequestException or
             OperationCanceledException or ObjectDisposedException or InvalidOperationException) { }

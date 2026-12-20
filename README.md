@@ -16,7 +16,7 @@ I built this around my own workflow. If it fits yours too, I’m happy to share 
 
 — **TechNapa**
 
-**Windows x64 · English and French · 1.2.0 · [MIT license](LICENSE)**
+**Windows x64 · macOS Apple Silicon · Linux amd64 · English and French · 1.2.0 · [MIT license](LICENSE)**
 
 [GitHub releases](https://github.com/technapa/LunaConnect/releases) · [Build from source](docs/BUILD.md) · Independent project, unaffiliated with Insta360
 
@@ -28,6 +28,10 @@ I built this around my own workflow. If it fits yours too, I’m happy to share 
 Windows downloads are **unsigned**. [Check the ZIP hash](SECURITY.md#verification) against the release, extract to a new folder and open `LunaConnect.exe`. If no archive has been published yet, follow the build guide.
 
 ## Get started
+
+**Mac and Linux** · [Installation, Wi-Fi and builds](docs/Desktop.md). These are initial simulator-tested versions. Choose **Copy** for your first import. Both packages include .NET. On Mac, video previews use AVFoundation. On Linux, the package manager installs FFmpeg.
+
+### Windows
 
 1. **Prepare the PC.** Install the [.NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) and [WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). For thumbnails, install [FFmpeg](https://ffmpeg.org/download.html) with both `ffmpeg` and `ffprobe` on your PATH. Choose your language when LunaConnect opens.
 2. **Join the camera’s Wi-Fi.** Finish any initial camera activation in the Insta360 app, then disconnect the phone. Enable Wi-Fi on the camera. Open **Windows Wi-Fi networks** in LunaConnect and enter the camera password in Windows. Check the network name before approving the connection. Click **Connect** if the gallery doesn’t open automatically. Your PC may temporarily lose Internet access.

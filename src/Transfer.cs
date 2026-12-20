@@ -12,7 +12,7 @@ internal enum TransferAction { Copy, Move }
 internal sealed class Transfer(ISource camera, Action<ProgressInfo> notify)
 {
     const int BufferSize = 512 * 1024;
-    sealed record Copy(Media File, Stamp Stamp, string Target, FileStream Guard) : IDisposable
+    sealed record Copy(Media File, Stamp Stamp, string Target, FileStream Guard, byte[] Hash) : IDisposable
     {
         public void Dispose() => Guard.Dispose();
     }
@@ -88,7 +88,7 @@ internal sealed class Transfer(ISource camera, Action<ProgressInfo> notify)
                     throw new InvalidDataException();
                 if (strict && !(await Receive(file, stamp, null, ct)).SequenceEqual(expected))
                     throw new InvalidDataException();
-                return new(file, stamp, target, guard);
+                return new(file, stamp, target, guard, expected);
             }
             catch { guard.Dispose(); throw; }
         }
@@ -121,6 +121,17 @@ internal sealed class Transfer(ISource camera, Action<ProgressInfo> notify)
                 throw new InvalidDataException();
             Media[] removals = proxy == null ? files : [..files, proxy];
             notify(new("removing", shot.Main.Name, 0, 0, 0));
+            // Unix readers cannot prevent unlink or replacement. Reopen each final name
+            // after the Wi-Fi reread, and fail closed on a symlink or changed contents.
+            if (!OperatingSystem.IsWindows()) {
+                foreach (var copy in copies) {
+                    var path = new FileInfo(copy.Target);
+                    if (path.LinkTarget != null || path.Length != copy.Stamp.Size) throw new InvalidDataException();
+                    await using var saved = path.OpenRead();
+                    if (!(await SHA256.HashDataAsync(saved, ct)).SequenceEqual(copy.Hash))
+                        throw new InvalidDataException();
+                }
+            }
             ct.ThrowIfCancellationRequested();
             // After dispatch cancellation cannot retract a delete. Finish reconciliation, never retry it.
             try

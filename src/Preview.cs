@@ -7,6 +7,7 @@ namespace LunaConnect;
 internal sealed record Thumb(string Image, double Duration, double Position);
 internal static class Preview
 {
+#if WINDOWS
     static bool LocalExecutable(string path)
     {
         if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\") || !File.Exists(path)) return false;
@@ -26,6 +27,17 @@ internal static class Preview
                 return Path.Combine(dir, name + ".exe");
         throw new FileNotFoundException(name);
     }
+
+#else
+    static string Tool(string name)
+    {
+        if (name=="LunaPreview")
+            return Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"../../MacOS/LunaPreview"));
+        foreach (var dir in new[] { "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin" })
+            if (File.Exists(Path.Combine(dir,name))) return Path.Combine(dir,name);
+        throw new FileNotFoundException(name);
+    }
+#endif
 
     static async Task<byte[]> Run(string program, IEnumerable<string> args, CancellationToken token)
     {
@@ -72,6 +84,13 @@ internal static class Preview
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(30000);
         var token = timeout.Token;
+#if !WINDOWS
+        if (OperatingSystem.IsMacOS()) {
+            var bytes = await Run("LunaPreview",[video ? "video" : "photo",input],token);
+            var thumb = System.Text.Json.JsonSerializer.Deserialize<Thumb>(bytes);
+            return thumb ?? throw new InvalidDataException();
+        }
+#endif
         List<string> args = ["-v","error","-protocol_whitelist", remote ? "http,tcp" : "file"];
         if (remote) args.AddRange(["-rw_timeout","10000000"]);
         if (!video) args.AddRange(["-f","image2pipe"]);

@@ -2,6 +2,8 @@
 
 [English guide](../README.md) · [Guide en français](../README.fr.md)
 
+[macOS and Linux / macOS et Linux](Desktop.md)
+
 ## Windows x64
 
 Install the [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) and [WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). Use [FFmpeg and FFprobe](https://ffmpeg.org/download.html) from a trusted source for previews. Make both commands available in PATH. Open PowerShell 7 at the repository root.

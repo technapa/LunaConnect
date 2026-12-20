@@ -16,7 +16,7 @@ Et comme la première image ne me dit pas toujours de quoi parle la vidéo, j’
 
 — **TechNapa**
 
-**Windows x64 · Français et anglais · 1.2.0 · [Licence MIT](LICENSE)**
+**Windows x64 · macOS Apple Silicon · Linux amd64 · Français et anglais · 1.2.0 · [Licence MIT](LICENSE)**
 
 [Versions sur GitHub](https://github.com/technapa/LunaConnect/releases) · [Compiler soi-même](docs/BUILD.md) · Projet indépendant d’Insta360
 
@@ -28,6 +28,10 @@ Et comme la première image ne me dit pas toujours de quoi parle la vidéo, j’
 Les archives Windows sont **non signées**. Dans la rubrique Releases, vérifiez l’empreinte du ZIP avec [le guide de vérification](SECURITY.md#verification), puis extrayez-le dans un dossier et ouvrez `LunaConnect.exe`. En l’absence d’archive publiée, utilisez le guide de compilation.
 
 ## Premiers pas
+
+**Mac et Linux** · [Installation, Wi-Fi et compilation](docs/Desktop.md#français). Ces premières versions ont été testées sur simulateur. Commencez par **Copy**. Les deux paquets incluent .NET. Sur Mac, les aperçus utilisent AVFoundation. Sous Linux, le gestionnaire de paquets installe FFmpeg.
+
+### Windows
 
 1. **Préparez le PC.** Installez le [runtime .NET Desktop 10 pour Windows x64](https://dotnet.microsoft.com/fr-fr/download/dotnet/10.0) et [WebView2 Runtime](https://developer.microsoft.com/fr-fr/microsoft-edge/webview2/). Pour les vignettes, installez [FFmpeg](https://ffmpeg.org/download.html) avec `ffmpeg` et `ffprobe` dans le PATH. Choisissez votre langue au premier démarrage.
 2. **Connectez le PC à la caméra.** Si nécessaire, terminez l’activation dans l’application Insta360, puis déconnectez le téléphone. Activez le Wi-Fi de la caméra. Dans LunaConnect, ouvrez **Réseaux Wi-Fi de Windows** et saisissez le mot de passe de la caméra dans Windows. Vérifiez le nom du réseau dans la demande de connexion. Si la galerie ne s’ouvre pas, cliquez sur **Se connecter**. L’accès à Internet peut être interrompu pendant le transfert.

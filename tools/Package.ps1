@@ -12,7 +12,6 @@ if($LASTEXITCODE){throw 'Locked restore failed'}
 dotnet publish $project -c Release --no-restore -p:PrivateMoves=false -p:UiHarness=false -o $copy --nologo
 if($LASTEXITCODE){throw 'Copy edition build failed'}
 & "$PSScriptRoot\Publish.ps1"
-$checks=@()
 foreach ($edition in 'Copy','Full') {
     $bin=if ($edition -eq 'Copy') {$copy} else {Join-Path $root 'artifacts\Release'}
     $exe=Get-Item -LiteralPath (Join-Path $bin 'LunaConnect.exe')
@@ -39,7 +38,5 @@ foreach ($edition in 'Copy','Full') {
     }
     if ((Get-FileHash "$extract\LunaConnect.exe").Hash -ne (Get-FileHash $exe.FullName).Hash) {throw 'Executable mismatch'}
     Copy-Item -LiteralPath $temp -Destination $archive -Force
-    $checks+=((Get-FileHash -LiteralPath $archive).Hash.ToLowerInvariant()+'  '+$name+'.zip')
 }
-$checks | Set-Content (Join-Path $dist 'SHA256SUMS.txt') -Encoding ascii
-$checks
+& "$PSScriptRoot\Checksums.ps1"

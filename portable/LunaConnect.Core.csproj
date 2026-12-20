@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <UseAppHost>false</UseAppHost>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Version>1.2.0</Version>
+    <DebugType>none</DebugType>
+    <DefineConstants Condition="'$(CopyOnly)' != 'true'">$(DefineConstants);PRIVATE_MOVES</DefineConstants>
+    <DefineConstants Condition="'$(UiHarness)' == 'true'">$(DefineConstants);UI_HARNESS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../src/Camera.cs;../src/Preview.cs;../src/PreviewRelay.cs;../src/Safety.cs;../src/Session.cs;../src/Transfer.cs;../src/Wire.cs"/>
+    <EmbeddedResource Include="../src/UI/*;../assets/LunaConnect.png;bridge.js"/>
+    <EmbeddedResource Include="../tests/desktop.js" Condition="'$(UiHarness)' == 'true'"/>
+  </ItemGroup>
+</Project>
