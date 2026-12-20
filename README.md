@@ -29,7 +29,9 @@ Windows downloads are **unsigned**. [Check the ZIP hash](SECURITY.md#verificatio
 
 ## Get started
 
-**Mac and Linux** · [Installation, Wi-Fi and builds](docs/Desktop.md). These are initial simulator-tested versions. Choose **Copy** for your first import. Both packages include .NET. On Mac, video previews use AVFoundation. On Linux, the package manager installs FFmpeg.
+**Mac and Linux** · [Installation, Wi-Fi and builds](docs/Desktop.md). Choose **Copy** for your first import. Both packages include .NET. On Mac, video previews use AVFoundation and automated tests use a simulated camera. On Linux, the package manager installs FFmpeg.
+
+> **Linux · Hardware testing pending.** Tests ran on Ubuntu under WSL with a simulated camera. Wi-Fi connectivity, copying and moving files still need to be verified on a computer running Linux natively with a real Luna Ultra.
 
 ### Windows
 

@@ -29,7 +29,9 @@ Les archives Windows sont **non signées**. Dans la rubrique Releases, vérifiez
 
 ## Premiers pas
 
-**Mac et Linux** · [Installation, Wi-Fi et compilation](docs/Desktop.md#français). Ces premières versions ont été testées sur simulateur. Commencez par **Copy**. Les deux paquets incluent .NET. Sur Mac, les aperçus utilisent AVFoundation. Sous Linux, le gestionnaire de paquets installe FFmpeg.
+**Mac et Linux** · [Installation, Wi-Fi et compilation](docs/Desktop.md#français). Commencez par **Copy**. Les deux paquets incluent .NET. Sur Mac, les aperçus utilisent AVFoundation et les tests automatisés utilisent une caméra simulée. Sous Linux, le gestionnaire de paquets installe FFmpeg.
+
+> **Linux · À confirmer sur matériel réel.** Les tests ont été réalisés sous Ubuntu via WSL avec une caméra simulée. La connexion Wi-Fi, la copie et le déplacement restent à confirmer sur un ordinateur sous Linux avec une vraie Luna Ultra.
 
 ### Windows
 
