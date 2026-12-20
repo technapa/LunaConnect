@@ -6,8 +6,14 @@ New-Item -ItemType Directory -Path $target | Out-Null
 Write-Output $target
 $server=Start-Process -FilePath (Get-Command node.exe).Source -WorkingDirectory $root -ArgumentList 'tests/camera.mjs artifacts/media' -PassThru -WindowStyle Hidden -RedirectStandardOutput "$target\server.log" -RedirectStandardError "$target\server.err"
 try {
-  Start-Sleep -Milliseconds 450
-  if ($server.HasExited -or !(Select-String -Path "$target\server.log" -Pattern ready)){throw 'Mock unavailable'}
+  $deadline=[Diagnostics.Stopwatch]::StartNew()
+  while (!(Select-String -LiteralPath "$target\server.log" -Pattern '^ready$' -Quiet)) {
+    if ($server.HasExited -or $deadline.Elapsed.TotalSeconds -ge 10) {
+      Get-Content -LiteralPath "$target\server.err"
+      throw 'Mock unavailable'
+    }
+    Start-Sleep -Milliseconds 100
+  }
   $info=& "$env:USERPROFILE\.codex\tools\Place-CodexWindow.ps1" -FilePath $Exe -Arguments "--check-ui ""$target"""
   $info | Format-List
   Wait-Process -Id $info.ProcessId -Timeout 45 -ErrorAction SilentlyContinue
