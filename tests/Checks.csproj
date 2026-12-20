@@ -2,11 +2,12 @@
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
     <OutputType>Exe</OutputType>
+    <DefineConstants>$(DefineConstants);PRIVATE_MOVES</DefineConstants>
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../src/Camera.cs;../src/Transfer.cs;../src/Wire.cs;../src/Preview.cs"/>
+    <Compile Include="../src/PreviewRelay.cs;../src/Safety.cs;../src/Camera.cs;../src/Transfer.cs;../src/Wire.cs;../src/Preview.cs"/>
   </ItemGroup>
 </Project>

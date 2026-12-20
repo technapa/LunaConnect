@@ -1,5 +1,5 @@
 <!doctype html><html lang="fr"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-@PAGEKEY@'; img-src data:; base-uri 'none'; form-action 'none'">
 <style>@STYLE@</style></head>
 <body>
 <header><div class="brand"><img src="data:image/png;base64,@LOGO@" alt="">LunaConnect</div>
@@ -62,4 +62,4 @@
 <label><input id="still" type="checkbox"><span data-t="still"></span></label></div></dialog>
 <dialog id="palette"><div class="heading"><h2 data-t="commands" class="expand"></h2><button data-icon="close" data-hint="close" data-close></button></div><div class="panel"></div></dialog>
 <dialog id="zoom"><div class="heading"><h2 class="expand"></h2><button data-icon="close" data-hint="close" data-close></button></div><img alt=""><p></p></dialog>
-<script>@JS@</script></body></html>
+<script nonce="@PAGEKEY@">@JS@</script></body></html>

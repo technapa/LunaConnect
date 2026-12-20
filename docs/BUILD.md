@@ -9,8 +9,13 @@ Install the [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.
 Installez le SDK .NET 10 et WebView2 Runtime. Pour les aperçus, ajoutez les commandes FFmpeg et FFprobe d’une source fiable au PATH. Ouvrez PowerShell 7 à la racine du dépôt.
 
 ```powershell
-dotnet publish src/LunaConnect.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o artifacts/Release
+dotnet restore src/LunaConnect.csproj --locked-mode
+dotnet publish src/LunaConnect.csproj -c Release --no-restore -o artifacts/Release
 ```
+
+The default build is **Copy**. For **Full**, add `-p:PrivateMoves=true` to the publish command and use a separate output directory. Neither edition contains the UI test driver.
+
+La compilation par défaut produit **Copy**. Pour **Full**, ajoutez `-p:PrivateMoves=true` à la commande de publication et utilisez un autre dossier de sortie. Le pilote de test de l’interface est exclu des deux éditions.
 
 Open `artifacts/Release/LunaConnect.exe` after a successful build. On another PC install the **.NET Desktop Runtime 10 x64**, WebView2 and the preview tools first. The application does not bundle FFmpeg.
 
@@ -40,8 +45,9 @@ Le test d’interface facultatif utilise Node.js, une caméra simulée en boucle
 
 ## Credits
 
+- [LunaConnect · MIT](../LICENSE) · [C#/WinRT](third-party/CsWinRT-LICENSE.txt) · [Windows SDK](https://aka.ms/WinSDKLicenseURL)
 - [Protocol references and third-party MIT notices / Références et mentions MIT](../NOTICE.txt)
-- [Microsoft.Web.WebView2 1.0.3179.45](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3179.45) · [License](third-party/WebView2-LICENSE.txt) · [Notices](third-party/WebView2-NOTICE.txt)
+- [Microsoft.Web.WebView2 1.0.4402.50](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4402.50) · [License](third-party/WebView2-LICENSE.txt) · [Notices](third-party/WebView2-NOTICE.txt)
 - [Insta360 connection guide / Guide de connexion](https://onlinemanual.insta360.com/lunaultra/en-us/operation-tutorials/connection/phones-tablets)
 
 These third-party notices cover the named components. / Les mentions ci-dessus concernent les composants désignés.

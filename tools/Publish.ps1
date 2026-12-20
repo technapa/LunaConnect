@@ -4,7 +4,9 @@ $stage=Join-Path $root 'artifacts\Release'
 $dest='C:\App\LunaConnect'
 $exe=Join-Path $dest 'LunaConnect.exe'
 if (Get-Process -Name LunaConnect -ErrorAction SilentlyContinue) {throw 'Fermer LunaConnect après les transferts en cours.'}
-dotnet publish "$root\src\LunaConnect.csproj" -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o $stage --nologo
+dotnet restore "$root\src\LunaConnect.csproj" --locked-mode
+if ($LASTEXITCODE) {throw 'NuGet'}
+dotnet publish "$root\src\LunaConnect.csproj" -c Release --no-restore -p:PrivateMoves=true -o $stage --nologo
 if ($LASTEXITCODE) {throw 'Compilation impossible'}
 if (Test-Path -LiteralPath $exe) {
     $backup=Join-Path $root ('artifacts\backups\'+(Get-Date -Format yyyyMMddHHmmssfff))

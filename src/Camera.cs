@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Text.RegularExpressions;
 
 namespace LunaConnect;
@@ -92,10 +93,19 @@ internal interface ISource
     Task Delete(Media[] files, CancellationToken token);
 }
 
-internal sealed class Camera(bool mock = false, int controlPort = 6666, int mediaPort = 18080, bool legacyMock = false) : ISource, IDisposable
+internal sealed class Camera(bool mock = false, int controlPort = 6666, int mediaPort = 18080, bool legacyMock = false,
+    IPAddress? local = null, Func<bool>? valid = null) : ISource, IDisposable
 {
     readonly ControlLink link = new(mock && legacyMock);
     readonly HttpClient http = new(new SocketsHttpHandler {
+        ConnectCallback = local == null ? null : async (context, token) => {
+            var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            try {
+                socket.Bind(new IPEndPoint(local!, 0));
+                await socket.ConnectAsync(IPAddress.Parse(context.DnsEndPoint.Host), context.DnsEndPoint.Port, token);
+                return new NetworkStream(socket, ownsSocket:true);
+            } catch { socket.Dispose(); throw; }
+        },
         AllowAutoRedirect = false, UseProxy = false, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(5),
         MaxConnectionsPerServer = 4, MaxResponseDrainSize = 0
     }) {
@@ -103,7 +113,15 @@ internal sealed class Camera(bool mock = false, int controlPort = 6666, int medi
         Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 8388608
     };
     public bool Alive => link.Alive;
-    internal Task Connect(CancellationToken token) => link.Open(http.BaseAddress!.Host, mock ? controlPort : 6666, token);
+    internal void RequireNetwork()
+    {
+        if (valid != null && !valid()) { Dispose(); throw new IOException("Network changed"); }
+    }
+    internal Task Connect(CancellationToken token)
+    {
+        RequireNetwork();
+        return link.Open(http.BaseAddress!.Host, mock ? controlPort : 6666, token, local);
+    }
     internal string Url(Media file) => Media.Valid(file.Path) ? new Uri(http.BaseAddress!, file.Path).AbsoluteUri : throw new InvalidDataException();
 
     async Task<HashSet<string>> ListPages(int storage, CancellationToken token)
@@ -115,6 +133,7 @@ internal sealed class Camera(bool mock = false, int controlPort = 6666, int medi
             if (data.Length == 0 || data is [0]) break;
             var (page, total) = Wire.Decode(data);
             if (page.Count == 0) break;
+            if (page.Count > 500 || paths.Count + page.Count > 100000) throw new InvalidDataException();
             int before = paths.Count;
             paths.UnionWith(page);
             offset += page.Count;
@@ -183,12 +202,14 @@ internal sealed class Camera(bool mock = false, int controlPort = 6666, int medi
         return Shot.Group(paths);
     }
 
-    async Task<HttpResponseMessage> Get(Media file, bool probe, CancellationToken token)
+    async Task<HttpResponseMessage> Get(Media file, bool probe, CancellationToken token, long? start = null)
     {
+        RequireNetwork();
         using var request = new HttpRequestMessage(HttpMethod.Get, Url(file));
         request.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true };
         request.Headers.AcceptEncoding.ParseAdd("identity");
-        if (probe) request.Headers.Range = new RangeHeaderValue(0,0);
+        if (start.HasValue) request.Headers.Range = new RangeHeaderValue(start,null);
+        else if (probe) request.Headers.Range = new RangeHeaderValue(0,0);
         return await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
     }
 
@@ -200,11 +221,17 @@ internal sealed class Camera(bool mock = false, int controlPort = 6666, int medi
         return Stamp.From(r);
     }
 
+    internal Task<HttpResponseMessage> Range(Media file, long start, CancellationToken token) => Get(file,false,token,start);
     public Task<HttpResponseMessage> Fetch(Media file, CancellationToken token) => Get(file, false, token);
     public async Task Delete(Media[] files, CancellationToken token)
     {
+#if PRIVATE_MOVES
         if (files.Length is < 1 or > 50 || !Alive) throw new InvalidOperationException();
+        RequireNetwork();
         await link.Exchange(12, Wire.DeleteBody(files.Select(f => f.Path)), token);
+#else
+        await Task.FromException(new NotSupportedException("Copy-only edition"));
+#endif
     }
     public void Dispose() { link.Dispose(); http.Dispose(); }
 }

@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using System.Net.NetworkInformation;
+using System.Net;
 using System.Reflection;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
@@ -38,7 +38,11 @@ internal sealed partial class MainWindow : Form
     static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     readonly string data;
     readonly Settings prefs;
+#if UI_HARNESS
     readonly bool test;
+#else
+    readonly bool test = false;
+#endif
     string folder;
     Camera? camera;
     bool busy, moving, closeAfter, ready, attempted;
@@ -60,9 +64,13 @@ internal sealed partial class MainWindow : Form
 
     internal MainWindow(string[] args)
     {
-        test = args is ["--check-ui", _];
-        data = test ? Path.GetFullPath(args[1]) :
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LunaConnect");
+#if UI_HARNESS
+        if (args is not ["--check-ui", _]) throw new InvalidOperationException();
+        test = true;
+        data = Path.GetFullPath(args[1]);
+#else
+        data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LunaConnect");
+#endif
         Directory.CreateDirectory(data);
         try { prefs = JsonSerializer.Deserialize<Settings>(File.ReadAllText(Path.Combine(data,"settings.json")),Json) ?? new(); }
         catch { prefs = new(); }
@@ -72,7 +80,11 @@ internal sealed partial class MainWindow : Form
         if (string.IsNullOrWhiteSpace(prefs.Folder) || !Path.IsPathFullyQualified(prefs.Folder))
             prefs.Folder = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         folder = prefs.Folder;
+#if PRIVATE_MOVES
         Text = "LunaConnect";
+#else
+        Text = "LunaConnect · Copy";
+#endif
         Icon = new Icon(new MemoryStream(Resource("LunaConnect.ico")));
         MinimumSize = new Size(850,590);
         StartPosition = FormStartPosition.CenterScreen;
@@ -120,10 +132,20 @@ internal sealed partial class MainWindow : Form
             core.Settings.IsStatusBarEnabled = false;
             web.AllowExternalDrop = false;
             core.NavigationStarting += (_,a) => { if (ready || !(a.Uri.StartsWith("data:") || a.Uri=="about:blank")) a.Cancel = true; };
+            core.FrameNavigationStarting += (_,a) => a.Cancel = true;
+            core.PermissionRequested += (_,a) => a.State = CoreWebView2PermissionState.Deny;
+            core.DownloadStarting += (_,a) => a.Cancel = true;
             core.NewWindowRequested += (_,a) => a.Handled = true;
             core.WebMessageReceived += Message;
             web.NavigateToString(TextOf("index.html").Replace("@STYLE@", TextOf("style.css"))
-                .Replace("@LOGO@",Convert.ToBase64String(Resource("LunaConnect.png"))).Replace("@JS@",TextOf("ui.js")));
+                .Replace("@LOGO@",Convert.ToBase64String(Resource("LunaConnect.png"))).Replace("@JS@",TextOf("ui.js"))
+                .Replace("@PAGEKEY@",pageKey)
+#if PRIVATE_MOVES
+                .Replace("@CANMOVE@","true")
+#else
+                .Replace("@CANMOVE@","false")
+#endif
+            );
         }
         catch (Exception ex) {
             if (test) File.WriteAllText(Path.Combine(data,"error.txt"),ex.ToString());
@@ -139,21 +161,11 @@ internal sealed partial class MainWindow : Form
             web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new {type,value},Json));
     }
 
-    void Watch()
-    {
-        if (!ready || busy || test || !prefs.LanguageChosen) return;
-        try {
-            bool online = NetworkInterface.GetAllNetworkInterfaces().Any(n =>
-                n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType==NetworkInterfaceType.Wireless80211 &&
-                n.GetIPProperties().UnicastAddresses.Any(a=>a.Address.ToString().StartsWith("192.168.42.")));
-            if (camera is { Alive:false }) { Disconnect(); Send("error","lost"); }
-            if (!online) attempted=false;
-            if (online && !attempted && camera == null) { attempted=true; _ = Connect(); }
-        } catch { }
-    }
+    readonly string pageKey = Guid.NewGuid().ToString("N");
 
     void Disconnect()
     {
+        permit.Clear(); approved=null;
         camera?.Dispose(); camera=null; shots.Clear(); ResetPreviews();
         Send("offline");
     }
@@ -164,13 +176,20 @@ internal sealed partial class MainWindow : Form
     {
         if (busy) return;
         busy = true; job = new(); attempted=true;
+        var previous = approved;
         Disconnect(); Send("scanning");
         try {
-            var current = new Camera(test);
+            var network = test ? null : CurrentNetwork();
+            if (!test && network == null) { Send("error","networkNeeded"); return; }
+            if (network != null && previous != network && !Approve(network)) return;
+            approved = network;
+            var current = new Camera(test, local:test ? IPAddress.Loopback : network?.Local,
+                valid:network == null ? null : () => network == CurrentNetwork());
             camera=current;
             await current.Connect(job.Token);
             var result = await current.Read(job.Token);
             if (current != camera) return;
+            current.RequireNetwork();
             foreach (var shot in result) shots.Add(Guid.NewGuid().ToString("N"),shot);
             Send("shots", shots.Select(p=>Describe(p.Key,p.Value)));
         }
@@ -232,12 +251,12 @@ internal sealed partial class MainWindow : Form
                 Thumb picture;
                 if (shot!=null && source!=null)
                 {
-                    try { picture = await Preview.Get(source.Url(shot.Preview),shot.Preview.Video,true,token); }
+                    try { picture = await Preview.Remote(source,shot.Preview,token); }
                     catch when (shot.Preview!=shot.Main && !token.IsCancellationRequested)
-                    { picture = await Preview.Get(source.Url(shot.Main),shot.Main.Video,true,token); }
+                    { picture = await Preview.Remote(source,shot.Main,token); }
                 }
                 else if (item is FileInfo f && local.ContainsKey(id))
-                    picture = await Preview.Get(f.FullName,new Media(f.Name).Video,false,token);
+                    picture = await Preview.Local(f.FullName,new Media(f.Name).Video,token);
                 else return;
                 if (!token.IsCancellationRequested) Send("thumb",new {id,picture});
             }
@@ -255,8 +274,7 @@ internal sealed partial class MainWindow : Form
     async Task TransferSelection(string[] ids, string expectedFolder, TransferAction action, string mode)
     {
         if (camera==null || !camera.Alive || expectedFolder!=folder || ids.Length==0 ||
-            mode!=prefs.ClipMode || ids.Distinct().Count()!=ids.Length ||
-            ids.Any(id=>!shots.TryGetValue(id,out var shot) || shot.ForTransfer(mode).Length==0)) { Send("error","lost"); return; }
+            !Safety.ValidBatch(ids,expectedFolder,folder,mode,prefs.ClipMode,shots)) { Send("error","lost"); return; }
         busy=moving=true; job=new(); ResetPreviews();
         bool copy = action == TransferAction.Copy;
         Send("moving",new { count=ids.Length,copy });
@@ -265,13 +283,14 @@ internal sealed partial class MainWindow : Form
         string current = "";
         try {
             var source = camera;
+            source.RequireNetwork();
             var progress = new Progress<ProgressInfo>(p=> { if (moving) Send("progress",p); });
             var transfer = new Transfer(source, ((IProgress<ProgressInfo>)progress).Report);
             foreach (var id in ids) {
                 var shot = shots[id];
                 current=shot.Main.Name;
                 job.Token.ThrowIfCancellationRequested();
-                var targets = await Task.Run(()=>transfer.Run(shot,folder,prefs.Strict,action,mode,job.Token));
+                var targets = await Task.Run(()=>transfer.Run(shot,folder,prefs.Strict || !copy,action,mode,job.Token));
                 done++;
                 object? remaining = null;
                 if (!copy) {
@@ -303,6 +322,7 @@ internal sealed partial class MainWindow : Form
             }
         }
         catch (DeleteUnconfirmed) { error="uncertain"; Disconnect(); }
+        catch (Exception) when (camera == null || !camera.Alive) { error="lost"; Disconnect(); }
         catch (Exception ex) { error=job.IsCancellationRequested?"stopped":
             ex is InvalidDataException?"mismatch":ex is UnauthorizedAccessException or DirectoryNotFoundException?"writeError":"failed"; }
         finally {
@@ -315,18 +335,28 @@ internal sealed partial class MainWindow : Form
     async void Message(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
         try {
-            using var doc = JsonDocument.Parse(e.WebMessageAsJson);
+            var json=e.WebMessageAsJson;
+            if (json.Length > 4_000_000) return;
+            using var doc = JsonDocument.Parse(json,new JsonDocumentOptions { MaxDepth=6 });
             var root=doc.RootElement;
+            if (root.ValueKind!=JsonValueKind.Object || !root.TryGetProperty("pageKey",out var keyValue) ||
+                keyValue.ValueKind!=JsonValueKind.String ||
+                !Safety.TrustedPage(e.Source,web.CoreWebView2.Source,pageKey,keyValue.GetString())) return;
             string Read(string key) => root.GetProperty(key).GetString() ?? "";
             var action=Read("action");
             if (action=="ready" && !ready) {
                 ready=true; Send("prefs",prefs); await Local();
-                if (test) await CheckUi(); else { timer.Start(); Watch(); }
+#if UI_HARNESS
+                await CheckUi();
+#else
+                timer.Start(); Watch();
+#endif
                 return;
             }
             if (!ready) return;
             if (action=="stop") { job.Cancel(); return; }
             if (busy) return;
+            if (action is not ("move" or "thumb")) permit.Clear();
             switch(action)
             {
                 case "wifi":
@@ -348,10 +378,29 @@ internal sealed partial class MainWindow : Form
                     break;
                 case "thumb": await Thumbnail(Read("id")); break;
                 case "copy":
-                case "move":
-                    await TransferSelection(root.GetProperty("ids").Deserialize<string[]>()!,Read("folder"),
-                        action=="copy" ? TransferAction.Copy : TransferAction.Move, Read("clipMode"));
+                    await TransferSelection(root.GetProperty("ids").Deserialize<string[]>()!, Read("folder"),
+                        TransferAction.Copy,Read("clipMode"));
                     break;
+#if PRIVATE_MOVES
+                case "prepareMove":
+                case "move":
+                    var ids=root.GetProperty("ids").Deserialize<string[]>()!;
+                    var target=Read("folder");
+                    var mode=Read("clipMode");
+                    if (camera==null || !camera.Alive || !Safety.ValidBatch(ids,target,folder,mode,prefs.ClipMode,shots))
+                    { permit.Clear(); Send("error","lost"); break; }
+                    if (action=="prepareMove")
+                    {
+                        Send("prepared",permit.Prepare(ids,target,mode).ToString("N"));
+                        break;
+                    }
+                    if (!permit.Consume(Read("permit"),ids,target,mode)) { Send("error","expired"); break; }
+                    await TransferSelection(ids,target,TransferAction.Move,mode);
+                    break;
+#else
+                case "prepareMove":
+                case "move": Send("error","copyOnly"); break;
+#endif
                 case "settings":
                     prefs.Language=Read("language")=="en"?"en":"fr";
                     prefs.LanguageChosen=true;
@@ -363,6 +412,7 @@ internal sealed partial class MainWindow : Form
             }
         }
         catch (Exception ex) {
+            permit.Clear();
             if (test) File.WriteAllText(Path.Combine(data,"error.txt"),ex.ToString());
             Send("error","failed");
         }

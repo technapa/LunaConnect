@@ -25,7 +25,33 @@ Check(Shot.Group([path,sd,sd.Replace("VID_","LRV_").Replace(".mp4",".lrv")]) is 
     two.Single(s=>s.Main.Sd).Files.Length==2,"storage identity and sidecar");
 Check(Shot.Group([sd,sd.Replace("_001.mp4","_01_001.mp4")]).Length==2,"ambiguous video pair remains separate");
 Check(Shot.Group(["/DCIM/Camera01/IMG_123.jpg","/DCIM/Camera01/IMG_123.dng"]).Single().Files.Length==2,"RAW pair");
-var p=await Preview.Get(Path.GetFullPath("artifacts/media/internal/"+shot.Main.Name),true,false,default);
+var batch=new Dictionary<string,Shot>{{"a",shot},{"b",shot}};
+Check(Safety.ValidBatch(["a"],root,root,"video","video",batch),"fresh native selection");
+Check(!Safety.ValidBatch(["a","a"],root,root,"video","video",batch) &&
+    !Safety.ValidBatch(["missing"],root,root,"video","video",batch) &&
+    !Safety.ValidBatch(["a"],root,"changed","video","video",batch) &&
+    !Safety.ValidBatch(["a"],root,root,"all","video",batch),"reject duplicate, stale and altered batches");
+var permit=new MovePermit();
+string Issue()=>permit.Prepare(["a"],root,"video").ToString("N");
+var issued=Issue();
+Check(permit.Consume(issued,["a"],root,"video") && !permit.Consume(issued,["a"],root,"video"),"single use confirmation");
+Check(!permit.Consume(Issue(),["b"],root,"video") && !permit.Consume(Issue(),["a"],root,"all") &&
+    !permit.Consume(Issue(),["a"],"changed","video"),"confirmation tied to batch, mode and destination");
+issued=Issue();permit.Clear();
+Check(!permit.Consume(issued,["a"],root,"video"),"cancel invalidates confirmation");
+var key=Guid.NewGuid().ToString("N");
+Check(Safety.TrustedPage("about:blank","about:blank",key,key) &&
+    !Safety.TrustedPage("https://example.invalid","about:blank",key,key) &&
+    !Safety.TrustedPage("about:blank","about:blank",key,"") &&
+    !Safety.TrustedPage("about:blank","https://example.invalid",key,key),"WebView source and page token");
+Check(CameraNetwork.Compatible(IPAddress.Parse("192.168.42.8")) &&
+    !CameraNetwork.Compatible(IPAddress.Parse("192.168.42.1")) &&
+    !CameraNetwork.Compatible(IPAddress.Loopback),"camera network local address");
+using(var disconnected = new Camera(true,valid:()=>false)) {
+    try {disconnected.RequireNetwork();throw new Exception("changed network accepted");}
+    catch(IOException){Check(!disconnected.Alive,"discard connection on network change");}
+}
+var p=await Preview.Local(Path.GetFullPath("artifacts/media/internal/"+shot.Main.Name),true,default);
 using(var jpg=new MemoryStream(Convert.FromBase64String(p.Image.Split(',')[1])))
 using(var bmp=new Bitmap(jpg)){
     var color=bmp.GetPixel(20,20);
@@ -133,7 +159,7 @@ if(args.Contains("--legacy")){
     Shot[] all=await cam.Read(default);
     Check(all.Length>0,"community simulator HTML fallback");
     var item=all.First(s=>s.Main.Video);
-    var remote=await Preview.Get(cam.Url(item.Main),true,true,default);
+    var remote=await Preview.Remote(cam,item.Main,default);
     Check(remote.Position==1,"remote 10%");
     await new Transfer(cam,_=>{}).Run(item,root,true,TransferAction.Move,"all",default);
     Check(!(await cam.Read(default)).Any(x=>x.Main==item.Main),"community simulator delete");

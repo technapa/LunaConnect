@@ -7,13 +7,22 @@ namespace LunaConnect;
 internal sealed record Thumb(string Image, double Duration, double Position);
 internal static class Preview
 {
+    static bool LocalExecutable(string path)
+    {
+        if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\") || !File.Exists(path)) return false;
+        var file = new FileInfo(path);
+        string resolved = file.ResolveLinkTarget(true)?.FullName ?? file.FullName;
+        return !resolved.StartsWith(@"\\") && new DriveInfo(Path.GetPathRoot(resolved)!).DriveType == DriveType.Fixed &&
+            Path.GetExtension(resolved).Equals(".exe", StringComparison.OrdinalIgnoreCase);
+    }
+
     static string Tool(string name)
     {
         string links = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Microsoft", "WinGet", "Links", name + ".exe");
-        if (File.Exists(links)) return links;
+        if (LocalExecutable(links)) return links;
         foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';'))
-            if (Path.IsPathFullyQualified(dir) && File.Exists(Path.Combine(dir, name + ".exe")))
+            if (Path.IsPathFullyQualified(dir) && LocalExecutable(Path.Combine(dir, name + ".exe")))
                 return Path.Combine(dir, name + ".exe");
         throw new FileNotFoundException(name);
     }
@@ -23,6 +32,10 @@ internal static class Preview
         using var p = new Process { StartInfo = new ProcessStartInfo(Tool(program)) {
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true
         }};
+        p.StartInfo.Environment.Remove("http_proxy");
+        p.StartInfo.Environment.Remove("https_proxy");
+        p.StartInfo.Environment["no_proxy"]="127.0.0.1";
+        p.StartInfo.Environment.Remove("FFREPORT");
         foreach (string arg in args) p.StartInfo.ArgumentList.Add(arg);
         p.Start();
         using var stop = token.Register(() => { try { p.Kill(true); } catch { } });
@@ -45,13 +58,23 @@ internal static class Preview
         finally { try { if (!p.HasExited) p.Kill(true); } catch { } }
     }
 
-    internal static async Task<Thumb> Get(string input, bool video, bool remote, CancellationToken ct)
+    internal static async Task<Thumb> Remote(Camera camera, Media file, CancellationToken ct)
+    {
+        await using var relay = new PreviewRelay(camera,file,ct);
+        return await Decode(relay.Url,file.Video,true,ct);
+    }
+
+    internal static Task<Thumb> Local(string path, bool video, CancellationToken ct) =>
+        Decode(path,video,false,ct);
+
+    static async Task<Thumb> Decode(string input, bool video, bool remote, CancellationToken ct)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(30000);
         var token = timeout.Token;
         List<string> args = ["-v","error","-protocol_whitelist", remote ? "http,tcp" : "file"];
         if (remote) args.AddRange(["-rw_timeout","10000000"]);
+        if (!video) args.AddRange(["-f","image2pipe"]);
         double duration = 0;
         if (video)
         {

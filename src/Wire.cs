@@ -98,16 +98,17 @@ internal static class Wire
 
 internal sealed class ControlLink(bool simulation) : IDisposable
 {
-    readonly TcpClient client = new() { NoDelay = true };
+    readonly TcpClient client = new(System.Net.Sockets.AddressFamily.InterNetwork) { NoDelay = true };
     readonly SemaphoreSlim mutex = new(1);
     readonly CancellationTokenSource life = new();
     byte seq = 0x24;
     ushort request = 12;
     internal bool Alive => !life.IsCancellationRequested;
-    internal async Task Open(string host, int port, CancellationToken token)
+    internal async Task Open(string host, int port, CancellationToken token, System.Net.IPAddress? local = null)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(4000);
+        if (local != null) client.Client.Bind(new System.Net.IPEndPoint(local,0));
         await client.ConnectAsync(host, port, timeout.Token);
         await client.GetStream().WriteAsync(Wire.Packet(seq++), timeout.Token);
         _ = Heartbeat();

@@ -1,0 +1,49 @@
+LunaConnect @VERSION@ · @EDITION@ · Windows x64
+Copyright (c) 2026 TechNapa · MIT
+https://github.com/technapa/LunaConnect
+
+ENGLISH
+
+Copy keeps your originals on the camera. Full also offers Move, which
+permanently deletes files. Move is intended for testing with disposable
+clips until your camera and firmware have been checked.
+
+1. Use the official GitHub release. The program is unsigned. Compare the
+   SHA-256 of your ZIP with SHA256SUMS.txt before opening it. Stop if they
+   differ. Keep your Windows protections enabled.
+2. Extract all files into a new folder. Install the Windows x64 .NET 10
+   Desktop Runtime and Microsoft Edge WebView2 Runtime. For previews,
+   install FFmpeg and FFprobe from a trusted source on your PATH.
+3. Run LunaConnect.exe as a standard user. Select English or French.
+4. Join your camera's Wi-Fi in Windows. Check the network name before
+   approving it. Select a PC folder, copy a test clip and play it back.
+5. Full edition only. Moving just the MP4 also deletes the matched LRV
+   without saving the LRV. A move rereads the camera before deletion.
+   If a deletion is uncertain, check both locations before retrying.
+
+FRANÇAIS
+
+Copy conserve les originaux sur la caméra. Full propose aussi Déplacer,
+qui supprime les fichiers de façon définitive. Réservez le déplacement
+à des essais avec des clips remplaçables tant que votre caméra et son
+micrologiciel ne sont pas validés.
+
+1. Utilisez la publication GitHub officielle. Le programme est non signé.
+   Comparez le SHA-256 du ZIP à SHA256SUMS.txt avant de l’ouvrir. Si les
+   valeurs diffèrent, arrêtez-vous. Gardez les protections Windows actives.
+2. Extrayez tout dans un nouveau dossier. Installez le runtime .NET Desktop
+   10 x64 et Microsoft Edge WebView2 Runtime. Pour les vignettes, ajoutez
+   FFmpeg et FFprobe d’une source fiable au PATH.
+3. Lancez LunaConnect.exe sans élévation de privilèges. Choisissez la langue.
+4. Connectez Windows au Wi-Fi de la caméra. Vérifiez le nom du réseau avant
+   de le confirmer. Choisissez un dossier, copiez un clip et relisez-le.
+5. Édition Full uniquement. Déplacer le MP4 seul supprime aussi son LRV sans
+   le copier. La caméra est relue avant suppression. En cas d’incertitude,
+   vérifiez les deux emplacements avant de reprendre.
+
+https://dotnet.microsoft.com/download/dotnet/10.0
+https://developer.microsoft.com/microsoft-edge/webview2/
+https://ffmpeg.org/download.html
+
+Privacy and reporting / Confidentialité et signalement → SECURITY.md
+Independent project / Projet indépendant d’Insta360.
