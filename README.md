@@ -1,10 +1,10 @@
-[**Français**](README.fr.md) · [Get started](#get-started) · [Build for Windows](docs/BUILD.md) · [Security](SECURITY.md)
+[**Français**](README.fr.md) · [Install on Mac](#mac) · [Linux](#linux) · [Windows](#windows) · [Security](SECURITY.md)
 
-![LunaConnect for Windows. Transfer clips from an Insta360 Luna Ultra to your PC over Wi-Fi.](docs/images/social.png)
+![Transfer Insta360 Luna Ultra clips over Wi-Fi with LunaConnect for Windows, macOS and Linux. Linux hardware testing is pending.](docs/images/social.png)
 
 # LunaConnect
 
-I wanted a simple app just for **transferring footage from my Luna Ultra over Wi-Fi straight into the folder I choose on my PC**.
+I wanted a simple app just for **transferring footage from my Luna Ultra over Wi-Fi straight into the folder I choose on my computer**.
 
 Going through the phone app felt like a lot of work just to grab a few shots. Unplugging everything to switch to USB got old pretty quickly, too.
 
@@ -25,15 +25,30 @@ I built this around my own workflow. If it fits yours too, I’m happy to share 
 | **Copy** | Copies from internal storage or the SD card and keeps the originals. I recommend starting here. |
 | **Full** | Adds Move with a mandatory second read before deletion. Moving still needs validation with disposable clips on physical hardware. |
 
-Windows downloads are **unsigned**. [Check the ZIP hash](SECURITY.md#verification) against the release, extract to a new folder and open `LunaConnect.exe`. If no archive has been published yet, follow the build guide.
-
 ## Get started
 
-**Mac and Linux** · [Installation, Wi-Fi and builds](docs/Desktop.md). Choose **Copy** for your first import. Both packages include .NET. On Mac, video previews use AVFoundation and automated tests use a simulated camera. On Linux, the package manager installs FFmpeg.
+### Mac
+
+I tested **LunaConnect Full on my Apple Silicon Mac**. You’ll need macOS 15 or later. The ZIP includes .NET and previews use the Mac’s built-in video decoder.
+
+1. In [GitHub Releases](https://github.com/technapa/LunaConnect/releases), choose the **macos-arm64** ZIP for **Copy** or **Full**. To verify it, open Terminal, type `shasum -a 256` followed by a space, drag the ZIP into the window and press Return. Compare the hash with the matching filename in that release’s `SHA256SUMS.txt`.
+2. Unzip the download, drag **LunaConnect.app** into **Applications** and double-click it. If it opens, skip to the Wi-Fi instructions below.
+3. **If macOS can’t verify the developer or the app**, dismiss the alert. LunaConnect has a local ad hoc signature and lacks both a Developer ID certificate and Apple notarization. If you’ve verified the file and trust the source, open **Apple menu → System Settings → Privacy & Security**. Scroll to **Security**, find LunaConnect and click **Open Anyway**. Click **Open** to confirm and authenticate if prompted.
+4. The button appears for about an hour after you try to open the app. If it’s gone, try opening the app again and return to Settings. The exception applies only to LunaConnect. You can double-click it normally next time. [Apple’s instructions](https://support.apple.com/guide/mac-help/mh40616/mac)
+
+> **Stop** if the hash differs or macOS reports that the app is damaged or malicious. Keep Gatekeeper enabled. [Understanding macOS alerts](https://support.apple.com/en-us/102445)
+
+**Connect over Wi-Fi.** Join the Luna Ultra network in your Mac’s Wi-Fi settings. Allow local network access if prompted. Check the network name before confirming in LunaConnect. Pick a folder on the left and try **Copy** with one clip first.
+
+### Linux
+
+The **linux-amd64** package includes .NET. Your package manager installs FFmpeg for previews. [Install on Debian or Ubuntu](docs/Desktop.md#english)
 
 > **Linux · Hardware testing pending.** Tests ran on Ubuntu under WSL with a simulated camera. Wi-Fi connectivity, copying and moving files still need to be verified on a computer running Linux natively with a real Luna Ultra.
 
 ### Windows
+
+Windows downloads are **unsigned**. [Check the ZIP hash](SECURITY.md#verification) against the release, extract to a new folder and open `LunaConnect.exe`. If no archive has been published yet, follow the build guide.
 
 1. **Prepare the PC.** Install the [.NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) and [WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). For thumbnails, install [FFmpeg](https://ffmpeg.org/download.html) with both `ffmpeg` and `ffprobe` on your PATH. Choose your language when LunaConnect opens.
 2. **Join the camera’s Wi-Fi.** Finish any initial camera activation in the Insta360 app, then disconnect the phone. Enable Wi-Fi on the camera. Open **Windows Wi-Fi networks** in LunaConnect and enter the camera password in Windows. Check the network name before approving the connection. Click **Connect** if the gallery doesn’t open automatically. Your PC may temporarily lose Internet access.

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>LunaConnect</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0; color:white; background:#09172a; font:24px "Segoe UI",sans-serif; overflow:hidden }
+main {
+  width:1280px; height:640px; position:relative; overflow:hidden;
+  background:radial-gradient(ellipse at 87% 24%,#2466c8 0%,transparent 49%),
+             radial-gradient(ellipse at 44% 108%,#0b4990 0%,transparent 50%),
+             linear-gradient(124deg,#071527 6%,#0c254c 100%);
+}
+.ring {
+  position:absolute; width:1230px; height:1230px; top:-295px; left:510px;
+  border:1px solid #65aeff33; border-radius:50%;
+  box-shadow:0 0 0 65px #0e4f9a22,0 0 0 66px #65aeff12,0 0 0 136px #074aa522,
+             0 0 0 137px #65aeff11,0 0 0 213px #084a9922,0 0 0 214px #65aeff0b;
+}
+aside { position:absolute; left:64px; top:62px }
+header { display:flex; align-items:center; font-size:36px; font-weight:650; letter-spacing:-1.6px; gap:15px }
+header img { width:56px }
+h1 { font-size:68px; line-height:1.04; font-weight:700; letter-spacing:-3.6px; margin:62px 0 24px }
+b { color:#7dc9ff; font-weight:inherit }
+p { color:#deeaff; line-height:1.37; margin:0; font-size:27px; letter-spacing:-.3px }
+footer { position:absolute; left:66px; bottom:54px }
+.platforms { display:flex; align-items:center; gap:17px; font-size:25px; font-weight:600; letter-spacing:-.3px }
+i { height:6px; width:6px; background:#64bcff; border-radius:50% }
+small { display:block; font-size:17px; color:#bcd8f7; margin-top:9px }
+.shot { position:absolute; width:715px; right:47px; top:50%; transform:translateY(-50%);
+        border-radius:17px; box-shadow:0 28px 60px #01081788,0 0 0 1px #fff4 }
+html[lang=en] [lang=fr],html[lang=fr] [lang=en] { display:none }
+</style>
+<main>
+  <div class="ring"></div>
+  <aside>
+    <header><img src="../assets/LunaConnect.png" alt="">LunaConnect</header>
+    <h1 lang="en">Your clips.<br><b>Cable-free.</b></h1>
+    <h1 lang="fr">Vos vidéos.<br><b>Sans câble.</b></h1>
+    <p lang="en">Wi-Fi transfers from your<br>Insta360 Luna Ultra</p>
+    <p lang="fr">Transfert Wi-Fi depuis<br>l’Insta360 Luna Ultra</p>
+  </aside>
+  <footer>
+    <div class="platforms">Windows <i></i> macOS <i></i> Linux*</div>
+    <small lang="en">* Linux tested with a simulator only</small>
+    <small lang="fr">* Linux testé sur simulateur uniquement</small>
+  </footer>
+  <img class="shot" lang="en" src="../docs/images/en-dark.png" alt="LunaConnect">
+  <img class="shot" lang="fr" src="../docs/images/fr-dark.png" alt="LunaConnect">
+</main>
+<script>document.documentElement.lang = location.hash === '#fr' ? 'fr' : 'en';</script>
+</html>
