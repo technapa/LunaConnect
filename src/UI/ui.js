@@ -2,8 +2,8 @@
 const words={
  language:['Langue','Language'],copy:['Copier','Copy'],copied:['Éléments copiés et vérifiés','Items copied and verified'],
  clips:['Clips vidéo','Video clips'],video:['Vidéo seule (MP4)','Video only (MP4)'],lrv:['Vidéo + LRV','Video + LRV'],allClip:['Tous les fichiers du clip','All clip files'],
- lrvHelp:['Le LRV est une version légère pour les aperçus. Ce choix s’applique aux copies et aux déplacements. Les paires JPG et RAW restent groupées.','LRV is a low-resolution preview. This choice applies to both copying and moving. JPG and RAW pairs stay together.'],
- excluded:['LunaConnect ne demandera pas la suppression des fichiers exclus.','LunaConnect will not request deletion of excluded files.'],
+ lrvHelp:['Le LRV est un aperçu vidéo léger. Déplacer le MP4 seul supprime aussi son LRV de la caméra. Copier conserve les deux fichiers.','The LRV is a low-resolution preview. Moving just the MP4 also deletes its LRV from the camera. Copying keeps both files on the camera.'],
+ discard:['Suppression sans copie sur le PC','Delete without copying to the PC'],
  refreshNeeded:['Déplacement terminé. Actualise la galerie pour vérifier les fichiers associés restants.','Move complete. Refresh the gallery to check the remaining companion files.'],
  onlyProxy:['Les LRV seuls sont masqués. Choisis « Vidéo + LRV » pour les afficher.','Standalone LRV files are hidden. Choose “Video + LRV” to show them.'],
  pc:['Ce PC','This PC'],destination:['Dossier de destination','Destination folder'],choose:['Parcourir…','Browse…'],explore:['Ouvrir dans l’Explorateur','Open in Explorer'],
@@ -142,8 +142,9 @@ function summary(){
  if(moving){set('summary',t(copying?'copy':'move')+' · '+done+' / '+total);return}
  set('summary',t('selection')+' · '+chosen.length+'    —    '+t('files')+' · '+names.length);
  set('safety',asking?t('target')+' '+folder:t(prefs.strict?'double':'safety'));
- const excluded=chosen.some(f=>planned(f).length!==f.files.length);
- set('info',asking?t('question')+(excluded?' '+t('excluded'):'')+'\n'+extensions(names):'');
+ const proxies=prefs.clipMode==='video'?chosen.map(f=>f.discardLrv).filter(Boolean):[];
+ const warning=proxies.length?'\n'+t('discard')+' · '+extensions(proxies):'';
+ set('info',asking?t('question')+'\n'+extensions(names)+warning:'');
 }
 function ask(flag){asking=flag;statusView();summary();if(flag)$('cancel').focus()}
 function clearPending(){pending.clear();for(const [id,p] of pics)if(!p)pics.delete(id)}

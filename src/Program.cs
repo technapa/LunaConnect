@@ -248,7 +248,7 @@ internal sealed partial class MainWindow : Form
 
     static object Describe(string id, Shot shot) => new {
         id, name=shot.Main.Name, sd=shot.Main.Sd, video=shot.Main.Video,
-        files=shot.Files.Select(f=>f.Name),
+        discardLrv=shot.ProxyToDiscard("video")?.Name,
         plans=new[]{"video","lrv","all"}.ToDictionary(mode=>mode,mode=>shot.ForTransfer(mode).Select(f=>f.Name).ToArray())
     };
 
@@ -276,9 +276,10 @@ internal sealed partial class MainWindow : Form
                 object? remaining = null;
                 if (!copy) {
                     shots.Remove(id);
-                    var excluded = shot.Files.Except(shot.ForTransfer(mode)).ToArray();
+                    var proxy = shot.ProxyToDiscard(mode);
+                    var excluded = shot.Files.Except(shot.ForTransfer(mode)).Where(f=>f!=proxy).ToArray();
                     if (excluded.Length > 0) {
-                        // A camera may remove its own proxy with the original. Never request that removal.
+                        // Recheck remaining companions before making them selectable again.
                         var present = new List<Media>();
                         try {
                             foreach (var file in excluded)

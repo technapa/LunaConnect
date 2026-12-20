@@ -63,26 +63,30 @@ internal sealed partial class MainWindow
                 }
             await Js("$('settings').click()");
             await Capture("settings");
-            await Js("$('clipDefault').value='video';$('clipDefault').onchange();$('options').close();$('language').value='fr';$('theme').value='light';save();$('move').click()");
-            await Until("asking && !$('confirm').hidden");
+            await Js("$('clipDefault').value='video';$('clipDefault').onchange();$('options').close();$('move').click()");
+            await Until("asking && $('info').textContent.includes('Delete without copying to the PC · 1 LRV')");
+            await Js("$('cancel').click();$('language').value='fr';$('theme').value='light';save();$('move').click()");
+            await Until("asking && !$('confirm').hidden && $('info').textContent.includes('Suppression sans copie sur le PC · 1 LRV') && $('fileTypes').textContent==='1 MP4'");
             await Capture("confirm");
             await Js("$('confirm').click()");
-            await Until("!moving && history.length===4 && rows.length===4 && eligible().length===3 && items.some(f=>f.name.endsWith('.lrv'))");
+            await Until("!moving && history.length===4 && rows.length===4 && eligible().length===3 && items.length===3");
+            await Connect();
+            await Until("!busy && items.length===3 && items.filter(f=>f.sd).length===1 && !items.some(f=>f.name.endsWith('.lrv'))");
             await Capture("done");
             await Js("document.querySelector('[data-filter=sd]').click();$('selectAll').click();$('move').click();$('cancel').click()");
             await Until("!asking && history.length===4 && selected.size===1");
-            await Js("$('clipMode').value='lrv';$('clipMode').onchange();$('selectAll').click()");
-            await Until("selected.size===2 && visible().some(f=>f.name.endsWith('.lrv'))");
+            await Js("$('clipMode').value='lrv';$('clipMode').onchange()");
+            await Until("selected.size===1 && visible().length===1 && !visible()[0].name.endsWith('.lrv')");
             await Js("$('strict').checked=true;save();$('move').click();$('confirm').click()");
-            await Until("!moving && history.length===6 && rows.length===6 && items.length===2 && eligible().length===2");
+            await Until("!moving && history.length===5 && rows.length===5 && items.length===2 && eligible().length===2");
             if (prefs.ClipMode!="lrv" || prefs.Language!="fr" || !prefs.LanguageChosen) throw new Exception("settings");
             await Js("document.querySelector('[data-filter=all]').click()");
             await Until("visible().length===2 && visible().every(f=>!f.sd)");
             await Capture("sd-done");
             await Js("document.querySelector('.check').click();$('move').click()");
-            await Until("asking && $('info').textContent.includes('1 MP4 · 1 LRV')");
+            await Until("asking && $('info').textContent.includes('1 MP4 · 1 LRV') && !$('info').textContent.includes(t('discard'))");
             await Js("$('confirm').click()");
-            await Until("!moving && history.length===8 && rows.length===8 && items.length===1 && !items[0].video");
+            await Until("!moving && history.length===7 && rows.length===7 && items.length===1 && !items[0].video");
             var persisted = System.Text.Json.JsonSerializer.Deserialize<Settings>(
                 File.ReadAllText(Path.Combine(data,"settings.json")),Json);
             if (persisted is not {LanguageChosen:true, Language:"fr", ClipMode:"lrv", Strict:true})

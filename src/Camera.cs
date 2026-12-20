@@ -43,6 +43,14 @@ internal sealed record Shot(Media[] Files)
         return Files.Where(f => f == Main || mode == "lrv" && f.Extension == ".lrv").ToArray();
     }
 
+    // Only an unambiguous proxy from this camera listing may be removed without a local copy.
+    internal Media? ProxyToDiscard(string mode)
+    {
+        if (mode != "video" || Main.Extension != ".mp4") return null;
+        return Files.Where(f => f.Extension == ".lrv").ToArray() is [var proxy] &&
+            StringComparer.OrdinalIgnoreCase.Equals(proxy.Key, Main.Key) ? proxy : null;
+    }
+
     // Never hide a second main clip behind the first one's checkbox.
     static IEnumerable<Shot> Pair(IGrouping<string,Media> group)
     {

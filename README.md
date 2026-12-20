@@ -21,11 +21,11 @@ Le panneau droit permet de filtrer la mémoire interne ou la carte SD. Les vigne
 
 Le menu **Clips vidéo**, sous la galerie ou dans les paramètres, mémorise le choix pour les deux opérations.
 
-- **Vidéo seule (MP4)** transfère le fichier principal du clip. Ce choix par défaut masque les fichiers LRV isolés.
+- **Vidéo seule (MP4)** transfère le fichier principal du clip. Lors d’un déplacement, LunaConnect supprime aussi le LRV associé de la caméra, sans le copier sur le PC. La confirmation indique combien de LRV seront supprimés sans copie. Un LRV isolé ou ambigu reste sur la caméra. Ce choix par défaut masque les LRV isolés.
 - **Vidéo + LRV** ajoute la version basse résolution si elle existe. Les LRV isolés sont également visibles et sélectionnables.
 - **Tous les fichiers du clip** inclut les autres fichiers associés reconnus, par exemple les sous-titres de même nom.
 
-Les paires photo JPG et RAW restent groupées. **Copier** vérifie les copies et conserve les fichiers sur la caméra. **Déplacer vers le PC** demande une confirmation, puis vérifie les copies avant de demander la suppression des seuls fichiers transférés. Le micrologiciel de la caméra peut gérer lui-même les aperçus associés. LunaConnect contrôle ceux qui restent accessibles après un déplacement.
+Les paires photo JPG et RAW restent groupées. **Copier** vérifie les copies et conserve les fichiers sur la caméra. **Déplacer vers le PC** demande une confirmation, puis vérifie les copies avant de demander la suppression sur la caméra. En mode MP4 seul, le LRV doit être l’unique aperçu associé au clip dans le même dossier et sur le même support. LunaConnect contrôle ses métadonnées avant et après le transfert du MP4, puis vérifie la disparition des deux fichiers.
 
 Le changement de filtre ou de recherche annule la sélection. Ctrl + K ouvre les commandes, Ctrl + F lance une recherche et F5 actualise la caméra.
 

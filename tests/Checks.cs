@@ -56,7 +56,35 @@ foreach (string policy in new[]{"video","lrv","all"})
     Check(paths.Select(Path.GetFileName).SequenceEqual(expected.Select(Path.GetFileName)) &&
         stub.Fetched.SequenceEqual(expected) && phases.Count(p=>p=="verifying")==expected.Length,action+" "+policy+" files and verification");
     Check(action==TransferAction.Copy ? stub.Deletes==0 && !phases.Contains("removing") :
-        stub.Deletes==1 && stub.Deleted.SequenceEqual(expected),action+" "+policy+" deletion scope");
+        stub.Deletes==1 && stub.Deleted.SequenceEqual([sd,lrv]),action+" "+policy+" deletion scope");
+}
+var isolated=Shot.Group([sd,lrv.Replace("Camera01","Camera02"),"/storage_internal"+lrv,lrv.Replace("_001.","_002.")]);
+Check(isolated.All(s=>s.ProxyToDiscard("video")==null),"no cross-folder, cross-storage or adjacent proxy removal");
+Check(Shot.Group([sd,lrv,sd.Replace(".mp4",".lrv")]).Single().ProxyToDiscard("video")==null,"two candidate proxies retained");
+Check(Shot.Group([sd,sd.Replace("_001.mp4","_00_001.mp4"),lrv]).All(s=>s.ProxyToDiscard("video")==null),"two candidate MP4s retain proxy");
+Check(Shot.Group([sd.Replace(".mp4",".mov"),lrv]).Single().ProxyToDiscard("video")==null,"MOV keeps proxy");
+var legacy=Shot.Group([sd.Replace("_001.mp4","_00_001.mp4"),lrv.Replace("_001.LRV","_01_001.LRV")]).Single();
+Check(legacy.ProxyToDiscard("video")==legacy.Preview,"legacy stream numbers");
+var withSidecars=Shot.Group([sd,lrv,sd.Replace(".mp4",".srt"),sd.Replace(".mp4",".wav")]).Single();
+var scoped=new Source("good");
+await new Transfer(scoped,_=>{}).Run(withSidecars,root,true,TransferAction.Move,"video",default);
+Check(scoped.Deleted.SequenceEqual([sd,lrv]) && scoped.Fetched.SequenceEqual([sd,sd]),"strict move keeps subtitles and audio, rereads MP4 only");
+foreach (string failure in new[]{"cancel","same-size","proxy-changed","proxy-remains"})
+{
+    var stub=new Source(failure);
+    using var cancel=new CancellationTokenSource();
+    var transfer=new Transfer(stub,p=>{if(failure=="cancel" && p.Phase=="removing") cancel.Cancel();});
+    var dir=Directory.CreateDirectory(Path.Combine(root,"proxy-"+failure)).FullName;
+    try {
+        await transfer.Run(clip,dir,true,TransferAction.Move,"video",cancel.Token);
+        throw new Exception("incomplete move accepted");
+    }
+    catch (DeleteUnconfirmed) when (failure=="proxy-remains") {
+        Check(stub.Deletes==1 && stub.Deleted.SequenceEqual([sd,lrv]) &&
+            File.ReadAllBytes(Path.Combine(dir,clip.Main.Name)).SequenceEqual(Source.Data),"remaining LRV reported, no retry, local MP4 intact");
+    }
+    catch (OperationCanceledException) when (failure=="cancel") { Check(stub.Deletes==0,"cancel retains MP4 and LRV"); }
+    catch (InvalidDataException) when (failure is "same-size" or "proxy-changed") { Check(stub.Deletes==0,failure+" retains MP4 and LRV"); }
 }
 var badCopy=new Source("same-size");
 try {
@@ -120,7 +148,8 @@ internal sealed class Source(string mode):ISource
     public Task<Stamp?> Probe(Media file,CancellationToken token)
     {
         Probes++;
-        if(Deletes>0 && mode!="refused") return Task.FromResult<Stamp?>(null);
+        if(Deletes>0 && mode!="refused" && !(mode=="proxy-remains" && file.Extension==".lrv")) return Task.FromResult<Stamp?>(null);
+        if(mode=="proxy-changed" && file.Extension==".lrv" && Fetches>0) return Task.FromResult<Stamp?>(new Stamp(7,null,null));
         return Task.FromResult<Stamp?>(new Stamp(mode=="change"&&Probes==2?7:6,mode=="metadata"&&Probes==2?"\"other\"":null,null));
     }
     public Task<HttpResponseMessage> Fetch(Media file,CancellationToken token)

@@ -101,6 +101,10 @@ internal sealed class Transfer(ISource camera, Action<ProgressInfo> notify)
         if (!Path.IsPathFullyQualified(folder) || !Directory.Exists(folder)) throw new DirectoryNotFoundException();
         var files = shot.ForTransfer(mode);
         if (files.Length == 0 || !Enum.IsDefined(action)) throw new InvalidDataException();
+        var proxy = action == TransferAction.Move ? shot.ProxyToDiscard(mode) : null;
+        Stamp? proxyStamp = null;
+        if (proxy != null)
+            proxyStamp = await camera.Probe(proxy, ct) ?? throw new InvalidDataException();
         var copies = new List<Copy>();
         try
         {
@@ -112,15 +116,18 @@ internal sealed class Transfer(ISource camera, Action<ProgressInfo> notify)
 
             var targets = copies.Select(c => c.Target).ToArray();
             if (action == TransferAction.Copy) return targets;
+            // The MP4 stays locked. Check the associated preview without downloading it.
+            if (proxy != null && await camera.Probe(proxy, ct) != proxyStamp)
+                throw new InvalidDataException();
+            Media[] removals = proxy == null ? files : [..files, proxy];
             notify(new("removing", shot.Main.Name, 0, 0, 0));
             ct.ThrowIfCancellationRequested();
             // After dispatch cancellation cannot retract a delete. Finish reconciliation, never retry it.
             try
             {
                 using var finish = new CancellationTokenSource(TimeSpan.FromSeconds(50));
-                // The deletion set is built exclusively from the verified, still-locked copies.
-                await camera.Delete(copies.Select(c => c.File).ToArray(), finish.Token);
-                foreach (var file in files)
+                await camera.Delete(removals, finish.Token);
+                foreach (var file in removals)
                 {
                     for (int attempt = 0; await camera.Probe(file, finish.Token) != null; attempt++)
                     {
