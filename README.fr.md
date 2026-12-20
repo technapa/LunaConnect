@@ -4,9 +4,11 @@
 
 # LunaConnect
 
-Chaque fois que je voulais récupérer quelques plans de ma Luna Ultra, il fallait que je repasse par l’appli. Pour ce que j’avais à faire, je la trouvais un peu lourde. Et tout débrancher pour passer en USB, à la longue, ça m’ennuyait aussi.
+Je voulais une petite appli toute simple, uniquement pour **transférer les prises de ma Luna Ultra en Wi-Fi vers le dossier de mon choix sur le PC**.
 
-Alors j’ai « vibe codé » **LunaConnect**. Je choisis mon dossier de montage sur le PC, je coche les prises qui m’intéressent et je les copie ou je les déplace en Wi-Fi. C’est tout ce que je voulais.
+Repasser chaque fois par l’appli du téléphone, je trouvais ça un peu lourd pour récupérer trois plans. Et tout débrancher pour passer en USB, à la longue, ça m’ennuyait aussi.
+
+Alors j’ai « vibe codé » **LunaConnect**. À gauche, je choisis mon dossier de montage. À droite, je coche les prises qui m’intéressent. Je clique sur **Copier** ou **Déplacer**, et c’est tout.
 
 Et comme la première image ne me dit pas toujours de quoi parle la vidéo, j’ai choisi de prendre la vignette à **10 % du clip**. Sur une vidéo de deux minutes, je vois directement ce que je filmais à la douzième seconde.
 

@@ -4,9 +4,11 @@
 
 # LunaConnect
 
-Every time I wanted a few clips from my Luna Ultra, I had to go back to the phone app. It felt a bit heavy for such a simple job. Unplugging everything to switch to USB got old pretty quickly, too.
+I wanted a simple app just for **transferring footage from my Luna Ultra over Wi-Fi straight into the folder I choose on my PC**.
 
-So I vibe-coded **LunaConnect**. I pick my editing folder on the PC, tick the shots I want, and copy or move them over Wi-Fi. That’s all I wanted.
+Going through the phone app felt like a lot of work just to grab a few shots. Unplugging everything to switch to USB got old pretty quickly, too.
+
+So I vibe-coded **LunaConnect**. I pick my editing folder on the left, check the clips I want on the right, and click **Copy** or **Move**. That’s it.
 
 The first frame doesn’t always tell me what a clip is about, so I take the thumbnail **10% into the video**. On a two-minute clip, I see what I was filming at the twelve-second mark.
 
