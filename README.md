@@ -1,58 +1,53 @@
+[**Français**](README.fr.md) · [Get started](#get-started) · [Build for Windows](docs/BUILD.md) · [Security](SECURITY.md)
+
+![LunaConnect for Windows. Transfer clips from an Insta360 Luna Ultra to your PC over Wi-Fi.](docs/images/social.png)
+
 # LunaConnect
 
-Utilitaire Windows pour copier ou déplacer les médias d’une Insta360 Luna Ultra vers le PC par Wi-Fi. Le logiciel est indépendant d’Insta360. Les essais de compatibilité utilisent des simulateurs.
+Find the mountain bike run among a day’s worth of `VID_…` files. LunaConnect shows a frame **10% into each video**, so you can pick the right take before you transfer it. For a two-minute clip, that’s the view at 12 seconds.
 
-## Langue
+Browse **internal storage and the SD card** together. Pick a folder on your Windows PC, then copy your selection or move it after verification. No USB pairing, phone relay or LunaConnect account required.
 
-Au premier démarrage de la version 1.1, choisir **Français** ou **English**. Le choix reste modifiable dans **Paramètres → Apparence → Langue** ou **Settings → Appearance → Language**. Les autres préférences de la version 1.0 sont conservées.
+**Windows x64 · English and French · Version 1.1.1**
 
-## Première connexion
+Independent project, unaffiliated with Insta360. [Build from source](docs/BUILD.md) for now. There is no public executable release yet.
 
-1. Si la caméra est neuve, terminer son activation dans l’application mobile Insta360. Fermer la connexion du téléphone.
-2. Sur la caméra, activer le Wi-Fi dans Réglages → Paramètres Wi-Fi et relever son réseau et son mot de passe.
-3. Dans LunaConnect, ouvrir **Réseaux Wi-Fi de Windows**, sélectionner ce réseau et saisir le mot de passe dans Windows. Windows peut mémoriser le réseau. LunaConnect ne conserve aucun mot de passe.
-4. La caméra est détectée sur son réseau habituel. Cliquer sur **Se connecter** si nécessaire. Sur un PC doté d’une seule connexion Wi-Fi, Internet peut être indisponible pendant le transfert.
+## Get started
 
-## Copier ou déplacer
+1. **Prepare the PC.** Install the [.NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) and [WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). For thumbnails, install [FFmpeg](https://ffmpeg.org/download.html) with both `ffmpeg` and `ffprobe` on your PATH. Choose your language when LunaConnect opens.
+2. **Join the camera’s Wi-Fi.** Finish any initial camera activation in the Insta360 app, then disconnect the phone. Enable Wi-Fi on the camera. Open **Windows Wi-Fi networks** in LunaConnect and enter the camera password in Windows. Click **Connect** if the gallery doesn’t open automatically. Your PC may temporarily lose Internet access.
+3. **Choose a destination on the left.** Use **Browse…** for this session or **Settings → Default PC folder** for future imports. The home button returns to your saved folder.
+4. **Select a clip on the right.** Click the expand icon to inspect the preview. Start with **Copy** and play the result on your PC before using **Move to PC**.
 
-Le panneau gauche affiche la destination locale. **Paramètres → Dossier par défaut du PC** définit le dossier à l’ouverture. Le choix initial est le dossier Vidéos de Windows. **Parcourir** et la navigation dans les sous-dossiers changent uniquement la destination courante. L’icône maison rappelle le dossier par défaut.
+[![LunaConnect in light mode. The PC folder is on the left. A clip on the SD card is selected on the right, with MP4 and LRV included.](docs/images/en-light.png)](docs/images/en-light.png)
 
-Le panneau droit permet de filtrer la mémoire interne ou la carte SD. Les vignettes vidéo sont extraites à 10 % du temps de lecture, en privilégiant la version légère LRV quand elle est disponible. L’icône en haut à droite agrandit la vignette. Les originaux sont transférés tels quels, y compris lorsqu’un aperçu est indisponible. Les extensions sous chaque aperçu indiquent les fichiers à transférer. Survoler le nom pour en consulter la liste.
+*Actual Windows screenshots using a simulated camera and AI-generated sample scenes. Camera behavior may vary by firmware.*
 
-Le menu **Clips vidéo**, sous la galerie ou dans les paramètres, mémorise le choix pour les deux opérations.
+## What stays on the camera?
 
-- **Vidéo seule (MP4)** transfère le fichier principal du clip. Lors d’un déplacement, LunaConnect supprime aussi le LRV associé de la caméra, sans le copier sur le PC. La confirmation indique combien de LRV seront supprimés sans copie. Un LRV isolé ou ambigu reste sur la caméra. Ce choix par défaut masque les LRV isolés.
-- **Vidéo + LRV** ajoute la version basse résolution si elle existe. Les LRV isolés sont également visibles et sélectionnables.
-- **Tous les fichiers du clip** inclut les autres fichiers associés reconnus, par exemple les sous-titres de même nom.
+A **.LRV** is a lightweight preview of the recording. Keep it if you use previews in your workflow. For editing the original footage, choose the MP4.
 
-Les paires photo JPG et RAW restent groupées. **Copier** vérifie les copies et conserve les fichiers sur la caméra. **Déplacer vers le PC** demande une confirmation, puis vérifie les copies avant de demander la suppression sur la caméra. En mode MP4 seul, le LRV doit être l’unique aperçu associé au clip dans le même dossier et sur le même support. LunaConnect contrôle ses métadonnées avant et après le transfert du MP4, puis vérifie la disparition des deux fichiers.
+| Action for a matched pair | Saved on your PC | Left on the camera |
+| --- | --- | --- |
+| Copy · Video only | MP4 | MP4 + LRV |
+| Copy · Video + LRV | MP4 + LRV | MP4 + LRV |
+| Move · Video only | MP4 | Neither |
+| Move · Video + LRV | MP4 + LRV | Neither |
 
-Le changement de filtre ou de recherche annule la sélection. Ctrl + K ouvre les commandes, Ctrl + F lance une recherche et F5 actualise la caméra.
+> **Moving just the MP4 also deletes its matching LRV without saving that LRV on your PC.** The confirmation shows how many previews will be discarded. An ambiguous or standalone LRV is left alone in this mode.
 
-## Protection des fichiers
+Select **All clip files** for other recognized companions such as matching subtitles. JPG and RAW photo pairs stay together. The labels under each thumbnail show what will be transferred.
 
-- Un transfert est traité par groupe de fichiers associés. Un nom déjà pris reçoit un suffixe numérique. Le transfert commence dans un fichier temporaire unique.
-- LunaConnect contrôle la taille, calcule le SHA-256 du flux reçu, demande l’écriture sur le disque puis relit la copie et compare son SHA-256. La copie finale reste verrouillée pendant la suppression. La taille et les métadonnées HTTP disponibles sont à nouveau contrôlées avant la commande.
-- **Relire aussi l’original sur la caméra** permet une comparaison SHA-256 avec une deuxième lecture complète de la source. Cette option double approximativement le volume transféré. Le mode normal ne dispose pas d’une empreinte fournie directement par le firmware.
-- En cas d’échec avant la commande de suppression, l’original est conservé. Une copie complète peut déjà exister sur le PC. Si la caméra ne confirme pas la suppression ou si le fichier reste accessible, le lot s’arrête sans renvoi de la commande. Actualiser et contrôler les deux côtés avant de reprendre.
-- Arrêter ou fermer la fenêtre ne rétablit pas les éléments déjà déplacés. Une suppression déjà envoyée est contrôlée avant la fermeture. Éviter de filmer, de changer de carte ou de modifier la galerie pendant le transfert. Pour une première utilisation avec un nouveau firmware, commencer par un clip de test.
+## What verification covers
 
-## Compatibilité et développement
+LunaConnect writes each file to a temporary location in your chosen folder, flushes it to disk, then reads back the saved file and compares its size and SHA-256 hash with the incoming data. Name collisions get a numbered suffix. For a second full read over Wi-Fi, enable **Settings → Transfer verification → Also reread the original on the camera**.
 
-Windows x64, runtime .NET Desktop 10, WebView2 et commandes ffmpeg et ffprobe installées via WinGet ou disponibles dans PATH. Aucun service Windows, aucune icône de notification. Réglages dans %LOCALAPPDATA%\LunaConnect. L’interface et l’icône sont intégrées à l’exécutable. Les aperçus restent en mémoire.
+A move requests deletion only after the selected files for that clip pass verification. **If deletion is unconfirmed, stop and inspect both locations.** The app won’t repeat the delete request automatically. Stopping a batch cannot undo an earlier move.
 
-Le protocole de contrôle UCD2 passe par TCP 6666. La commande 13 liste les médias des deux stockages par pages. Les anciennes galeries HTTP sont aussi prises en charge. Les octets sont lus en HTTP sur le réseau de la caméra, à 192.168.42.1. La commande 12 ne reçoit que des chemins de médias validés de la sélection. Le logiciel ne parcourt pas les autres fichiers système de la caméra.
+| [Connect over Wi-Fi](docs/images/welcome.png) | [Choose how to verify](docs/images/settings.png) |
+| --- | --- |
+| [![Windows Wi-Fi connection guide](docs/images/welcome.png)](docs/images/welcome.png) | [![Default folder, proxy options and extra verification in dark mode](docs/images/settings.png)](docs/images/settings.png) |
 
-Depuis PowerShell 7 à la racine du dépôt, avec le SDK .NET 10 et Node.js pour la simulation.
+**Shortcuts** · `Ctrl+F` search · `Ctrl+K` commands · `F5` refresh. Changing the search or storage filter clears the selection.
 
-```powershell
-.\tools\Icon.ps1
-.\tests\Fixtures.ps1
-dotnet run --project tests/Checks.csproj -c Release
-.\tools\Publish.ps1
-.\tests\Ui.ps1
-```
-
-Le contrôle visuel local utilise le script de placement de fenêtres de l’environnement de développement. Il démarre une caméra en boucle locale et emploie un dossier d’essai isolé. Pour le contrôle facultatif de compatibilité avec l’ancien index, lancer le simulateur de Luna Ultra Desktop sur 127.0.0.1, ports TCP 16666 et HTTP 18081, avec artifacts/media/internal pour racine. Ajouter `-- --legacy` à la commande des tests.
-
-Références de compatibilité et licences dans [NOTICE.txt](NOTICE.txt). [Guide Insta360](https://onlinemanual.insta360.com/lunaultra/en-us/operation-tutorials/connection/phones-tablets).
+Use only your own camera’s Wi-Fi. The local protocol uses unencrypted HTTP and TCP. [Privacy, safe use and reporting](SECURITY.md) · [Compatibility and third-party notices](docs/BUILD.md#credits) · [Guide en français](README.fr.md)
