@@ -24,13 +24,17 @@ internal sealed partial class MainWindow
         }
         try {
             await Until("available && Object.values(words).every(v=>v.length===2&&v.every(s=>s.length>0))");
+            await Until("$('languages').open && prefs.clipMode==='video'");
+            await Capture("language");
+            await Js("$('firstEn').click()");
+            await Until("!$('languages').open && document.documentElement.lang==='en' && $('copy').textContent==='Copy'");
             string initial = folder;
             var custom = Directory.CreateDirectory(Path.Combine(data,"Défaut")).FullName;
             await SetFolder(custom,true);
             await SetFolder(initial,false);
             var saved = System.Text.Json.JsonSerializer.Deserialize<Settings>(
                 File.ReadAllText(Path.Combine(data,"settings.json")),Json);
-            if (saved?.Folder != custom || folder != initial) throw new Exception("default folder");
+            if (saved?.Folder != custom || folder != initial || !saved.LanguageChosen || saved.Language!="en") throw new Exception("default folder");
             await Js("$('home').click()");
             await Until("available && folder.endsWith('Défaut')");
             await Capture("welcome");
@@ -38,28 +42,54 @@ internal sealed partial class MainWindow
             await Until("items.length>=2 && document.querySelectorAll('.picture img').length>=2");
             await Js("document.querySelector('[data-filter=sd]').click()");
             await Until("visible().length===2 && visible().every(f=>f.sd)");
-            await Js("document.querySelector('[data-filter=all]').click();document.querySelector('.check').click()");
+            await Js("document.querySelector('.check').click()");
+            await Until("$('fileTypes').textContent==='1 MP4' && !$('copy').disabled");
+            await Js("$('copy').click()");
+            await Until("!moving && history.length===1 && rows.length===1 && items.length===4 && $('notice').textContent.includes('copied')");
+            await Capture("copied");
+            await Js("$('clipMode').value='lrv';$('clipMode').onchange();document.querySelector('.check').click()");
+            await Until("$('fileTypes').textContent==='1 MP4 · 1 LRV'");
+            await Js("$('copy').click()");
+            await Until("!moving && history.length===3 && rows.length===3 && items.length===4 && history[2].endsWith('.lrv')");
+            await Js("document.querySelector('[data-filter=all]').click();document.querySelectorAll('.check')[1].click()");
             foreach (var language in new[]{"fr","en"})
                 foreach (var mode in new[]{"light","dark"})
                 {
                     if (language=="en") Size = new Size(968,710);
                     await Js($"$('language').value='{language}';$('theme').value='{mode}';save()");
                     await Until("Math.abs($('searchBox').getBoundingClientRect().left+$('searchBox').offsetWidth/2-innerWidth/2)<1 && document.body.scrollWidth<=innerWidth");
+                    await Until("all('.clip').every(c=>c.scrollHeight<=c.clientHeight+1) && document.querySelectorAll('.picture img').length===4");
                     await Capture(language+"-"+mode);
                 }
             await Js("$('settings').click()");
             await Capture("settings");
-            await Js("$('options').close();$('language').value='fr';$('theme').value='light';save();$('move').click()");
+            await Js("$('clipDefault').value='video';$('clipDefault').onchange();$('options').close();$('language').value='fr';$('theme').value='light';save();$('move').click()");
             await Until("asking && !$('confirm').hidden");
             await Capture("confirm");
             await Js("$('confirm').click()");
-            await Until("!moving && history.length>0 && rows.length>0");
+            await Until("!moving && history.length===4 && rows.length===4 && eligible().length===3 && items.some(f=>f.name.endsWith('.lrv'))");
             await Capture("done");
             await Js("document.querySelector('[data-filter=sd]').click();$('selectAll').click();$('move').click();$('cancel').click()");
-            await Until("!asking && history.length===1 && selected.size===2");
+            await Until("!asking && history.length===4 && selected.size===1");
+            await Js("$('clipMode').value='lrv';$('clipMode').onchange();$('selectAll').click()");
+            await Until("selected.size===2 && visible().some(f=>f.name.endsWith('.lrv'))");
             await Js("$('strict').checked=true;save();$('move').click();$('confirm').click()");
-            await Until("!moving && history.length===4 && rows.length===4 && items.length===1");
+            await Until("!moving && history.length===6 && rows.length===6 && items.length===2 && eligible().length===2");
+            if (prefs.ClipMode!="lrv" || prefs.Language!="fr" || !prefs.LanguageChosen) throw new Exception("settings");
+            await Js("document.querySelector('[data-filter=all]').click()");
+            await Until("visible().length===2 && visible().every(f=>!f.sd)");
             await Capture("sd-done");
+            await Js("document.querySelector('.check').click();$('move').click()");
+            await Until("asking && $('info').textContent.includes('1 MP4 · 1 LRV')");
+            await Js("$('confirm').click()");
+            await Until("!moving && history.length===8 && rows.length===8 && items.length===1 && !items[0].video");
+            var persisted = System.Text.Json.JsonSerializer.Deserialize<Settings>(
+                File.ReadAllText(Path.Combine(data,"settings.json")),Json);
+            if (persisted is not {LanguageChosen:true, Language:"fr", ClipMode:"lrv", Strict:true})
+                throw new Exception("persisted settings");
+            await Js("prefs.languageChosen=false;prefs.language='en';prefs.clipMode='video'");
+            Send("prefs",persisted);
+            await Until("prefs.language==='fr' && !$('languages').open && $('clipMode').value==='lrv'");
             File.WriteAllText(Path.Combine(data,"ok.txt"),await Js("JSON.stringify(history)"));
         } catch (Exception ex) { File.WriteAllText(Path.Combine(data,"error.txt"),ex.ToString()); }
         finally { Close(); }

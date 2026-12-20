@@ -10,9 +10,17 @@ internal sealed record Media(string Path)
     internal bool Sd => !Path.StartsWith("/storage_internal/", StringComparison.Ordinal);
     internal string Extension => System.IO.Path.GetExtension(Path).ToLowerInvariant();
     internal bool Video => Extension is ".mov" or ".mp4" or ".lrv" or ".insv";
-    internal string Key => System.IO.Path.GetDirectoryName(Path) + "/" +
-        Regex.Replace(System.IO.Path.GetFileNameWithoutExtension(Name),
-            @"^(?:VID|LRV|LIV)_(\d{8}_\d{6})_(?:\d{2}_)?(\d+)$", "$1_$2", RegexOptions.IgnoreCase);
+    internal string Key
+    {
+        get
+        {
+            string stem = System.IO.Path.GetFileNameWithoutExtension(Name);
+            // Old Luna names have a stream number between the timestamp and clip index.
+            stem = Regex.Replace(stem, @"^(?:VID|LRV)_(\d{8}_\d{6})_\d{2}_(\d+)$", "VID_$1_$2", RegexOptions.IgnoreCase);
+            stem = Regex.Replace(stem, @"^LRV_", "VID_", RegexOptions.IgnoreCase);
+            return System.IO.Path.GetDirectoryName(Path) + "/" + stem;
+        }
+    }
 
     internal static bool Valid(string path) => path.Length < 300 &&
         Regex.IsMatch(path, @"\A/(?:storage_internal/|sdcard/)?DCIM/Camera[0-9]{1,4}/[A-Za-z0-9_][A-Za-z0-9_. -]{0,180}\.(?i:mp4|mov|lrv|jpg|jpeg|heic|png|dng|insp|insv|webp|wav|aac|srt)\z",
@@ -25,6 +33,16 @@ internal sealed record Shot(Media[] Files)
     internal Media Main => Files[0];
     internal Media Preview => Main.Video ? Files.FirstOrDefault(x => x.Extension == ".lrv") ?? Main
         : Files.FirstOrDefault(x => x.Extension is ".jpg" or ".jpeg") ?? Main;
+    // Preview selection is independent of which originals may be transferred.
+    internal Media[] ForTransfer(string mode)
+    {
+        if (mode is not ("video" or "lrv" or "all")) throw new InvalidDataException();
+        if (mode == "all") return Files;
+        if (Main.Extension == ".lrv") return mode == "lrv" ? Files.Where(f => f.Extension == ".lrv").ToArray() : [];
+        if (!Main.Video) return Files.Where(f => mode == "lrv" || f.Extension != ".lrv").ToArray();
+        return Files.Where(f => f == Main || mode == "lrv" && f.Extension == ".lrv").ToArray();
+    }
+
     // Never hide a second main clip behind the first one's checkbox.
     static IEnumerable<Shot> Pair(IGrouping<string,Media> group)
     {
@@ -36,7 +54,7 @@ internal sealed record Shot(Media[] Files)
         return [new Shot(entries)];
     }
     internal static Shot[] Group(IEnumerable<string> paths) => paths.Where(Media.Valid)
-        .Distinct(StringComparer.Ordinal).Select(p => new Media(p)).GroupBy(x => x.Key)
+        .Distinct(StringComparer.Ordinal).Select(p => new Media(p)).GroupBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
         .SelectMany(Pair)
         .OrderByDescending(x => Regex.Match(x.Main.Name, @"\d{8}_\d{6}").Value).ThenBy(x => x.Main.Name).ToArray();
 }

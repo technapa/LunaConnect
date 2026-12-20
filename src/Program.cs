@@ -22,6 +22,8 @@ internal sealed record Settings
 {
     public string Folder { get; set; } = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
     public string Language {get;set;} = "fr";
+    public bool LanguageChosen {get;set;}
+    public string ClipMode {get;set;} = "video";
     public string Theme {get;set;} = "light";
     public string Accent {get;set;} = "#007aff";
     public bool Still {get;set;}
@@ -64,6 +66,8 @@ internal sealed partial class MainWindow : Form
         Directory.CreateDirectory(data);
         try { prefs = JsonSerializer.Deserialize<Settings>(File.ReadAllText(Path.Combine(data,"settings.json")),Json) ?? new(); }
         catch { prefs = new(); }
+        if (prefs.ClipMode is not ("video" or "lrv" or "all")) prefs.ClipMode = "video";
+        if (prefs.Language is not ("fr" or "en")) { prefs.Language = "fr"; prefs.LanguageChosen = false; }
         if (test) prefs.Folder = Directory.CreateDirectory(Path.Combine(data,"Destination")).FullName;
         if (string.IsNullOrWhiteSpace(prefs.Folder) || !Path.IsPathFullyQualified(prefs.Folder))
             prefs.Folder = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -123,7 +127,8 @@ internal sealed partial class MainWindow : Form
         }
         catch (Exception ex) {
             if (test) File.WriteAllText(Path.Combine(data,"error.txt"),ex.ToString());
-            else MessageBox.Show("Démarrage impossible. Vérifie Microsoft Edge WebView2.\n"+ex.Message,Text);
+            else MessageBox.Show((prefs.Language == "en" ? "Unable to start. Check Microsoft Edge WebView2." :
+                "Démarrage impossible. Vérifie Microsoft Edge WebView2.") + "\n" + ex.Message, Text);
             Close();
         }
     }
@@ -136,7 +141,7 @@ internal sealed partial class MainWindow : Form
 
     void Watch()
     {
-        if (!ready || busy || test) return;
+        if (!ready || busy || test || !prefs.LanguageChosen) return;
         try {
             bool online = NetworkInterface.GetAllNetworkInterfaces().Any(n =>
                 n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType==NetworkInterfaceType.Wireless80211 &&
@@ -167,8 +172,7 @@ internal sealed partial class MainWindow : Form
             var result = await current.Read(job.Token);
             if (current != camera) return;
             foreach (var shot in result) shots.Add(Guid.NewGuid().ToString("N"),shot);
-            Send("shots", shots.Select(p=>new {id=p.Key,name=p.Value.Main.Name,sd=p.Value.Main.Sd,
-                video=p.Value.Main.Video, files=p.Value.Files.Select(f=>f.Name)}));
+            Send("shots", shots.Select(p=>Describe(p.Key,p.Value)));
         }
         catch (Exception ex) { Disconnect(); Send("error",job.IsCancellationRequested ? "stopped" :
             ex is InvalidDataException or CameraRefusal ? "indexError" : "connectError"); }
@@ -242,12 +246,20 @@ internal sealed partial class MainWindow : Form
         catch { if (!token.IsCancellationRequested) Send("thumb",new {id}); }
     }
 
-    async Task MoveSelection(string[] ids, string expectedFolder)
+    static object Describe(string id, Shot shot) => new {
+        id, name=shot.Main.Name, sd=shot.Main.Sd, video=shot.Main.Video,
+        files=shot.Files.Select(f=>f.Name),
+        plans=new[]{"video","lrv","all"}.ToDictionary(mode=>mode,mode=>shot.ForTransfer(mode).Select(f=>f.Name).ToArray())
+    };
+
+    async Task TransferSelection(string[] ids, string expectedFolder, TransferAction action, string mode)
     {
         if (camera==null || !camera.Alive || expectedFolder!=folder || ids.Length==0 ||
-            ids.Distinct().Count()!=ids.Length || ids.Any(id=>!shots.ContainsKey(id))) { Send("error","lost"); return; }
+            mode!=prefs.ClipMode || ids.Distinct().Count()!=ids.Length ||
+            ids.Any(id=>!shots.TryGetValue(id,out var shot) || shot.ForTransfer(mode).Length==0)) { Send("error","lost"); return; }
         busy=moving=true; job=new(); ResetPreviews();
-        Send("moving",ids.Length);
+        bool copy = action == TransferAction.Copy;
+        Send("moving",new { count=ids.Length,copy });
         int done = 0;
         string? error = null;
         string current = "";
@@ -259,9 +271,34 @@ internal sealed partial class MainWindow : Form
                 var shot = shots[id];
                 current=shot.Main.Name;
                 job.Token.ThrowIfCancellationRequested();
-                var targets = await Task.Run(()=>transfer.Move(shot,folder,prefs.Strict,job.Token));
-                shots.Remove(id); done++;
-                Send("moved",new {id,done,names=targets.Select(Path.GetFileName)});
+                var targets = await Task.Run(()=>transfer.Run(shot,folder,prefs.Strict,action,mode,job.Token));
+                done++;
+                object? remaining = null;
+                if (!copy) {
+                    shots.Remove(id);
+                    var excluded = shot.Files.Except(shot.ForTransfer(mode)).ToArray();
+                    if (excluded.Length > 0) {
+                        // A camera may remove its own proxy with the original. Never request that removal.
+                        var present = new List<Media>();
+                        try {
+                            foreach (var file in excluded)
+                                if (await source.Probe(file,job.Token) != null) present.Add(file);
+                        }
+                        catch (Exception ex) when (ex is IOException or HttpRequestException or
+                            OperationCanceledException or InvalidDataException) {
+                            // The move is already confirmed. Do not leave its old selection actionable.
+                            error = job.IsCancellationRequested ? "stopped" : "refreshNeeded";
+                            present.Clear();
+                        }
+                        if (present.Count > 0) {
+                            string next = Guid.NewGuid().ToString("N");
+                            shots[next]=new Shot(present.ToArray());
+                            remaining=Describe(next,shots[next]);
+                        }
+                    }
+                }
+                Send("transferred",new {id,done,copy,remaining,names=targets.Select(Path.GetFileName)});
+                if (error!=null) break;
             }
         }
         catch (DeleteUnconfirmed) { error="uncertain"; Disconnect(); }
@@ -269,7 +306,7 @@ internal sealed partial class MainWindow : Form
             ex is InvalidDataException?"mismatch":ex is UnauthorizedAccessException or DirectoryNotFoundException?"writeError":"failed"; }
         finally {
             busy=moving=false;
-            Send("finished",new {done,error,current});
+            Send("finished",new {done,error,current,copy});
             if (closeAfter) Close(); else await Local();
         }
     }
@@ -309,9 +346,15 @@ internal sealed partial class MainWindow : Form
                         ArgumentList={folder},UseShellExecute=false});
                     break;
                 case "thumb": await Thumbnail(Read("id")); break;
-                case "move": await MoveSelection(root.GetProperty("ids").Deserialize<string[]>()!,Read("folder")); break;
+                case "copy":
+                case "move":
+                    await TransferSelection(root.GetProperty("ids").Deserialize<string[]>()!,Read("folder"),
+                        action=="copy" ? TransferAction.Copy : TransferAction.Move, Read("clipMode"));
+                    break;
                 case "settings":
                     prefs.Language=Read("language")=="en"?"en":"fr";
+                    prefs.LanguageChosen=true;
+                    prefs.ClipMode=Read("clipMode") switch { "all"=>"all", "lrv"=>"lrv", _=>"video" };
                     prefs.Theme=Read("theme"); prefs.Accent=Read("accent");
                     prefs.Strict=root.GetProperty("strict").GetBoolean();
                     prefs.Still=root.GetProperty("still").GetBoolean();

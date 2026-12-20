@@ -1,6 +1,10 @@
 # LunaConnect
 
-Utilitaire Windows pour déplacer les médias d’une Insta360 Luna Ultra vers le PC par Wi-Fi. Le logiciel est indépendant d’Insta360. Les essais de compatibilité utilisent des simulateurs.
+Utilitaire Windows pour copier ou déplacer les médias d’une Insta360 Luna Ultra vers le PC par Wi-Fi. Le logiciel est indépendant d’Insta360. Les essais de compatibilité utilisent des simulateurs.
+
+## Langue
+
+Au premier démarrage de la version 1.1, choisir **Français** ou **English**. Le choix reste modifiable dans **Paramètres → Apparence → Langue** ou **Settings → Appearance → Language**. Les autres préférences de la version 1.0 sont conservées.
 
 ## Première connexion
 
@@ -9,17 +13,25 @@ Utilitaire Windows pour déplacer les médias d’une Insta360 Luna Ultra vers l
 3. Dans LunaConnect, ouvrir **Réseaux Wi-Fi de Windows**, sélectionner ce réseau et saisir le mot de passe dans Windows. Windows peut mémoriser le réseau. LunaConnect ne conserve aucun mot de passe.
 4. La caméra est détectée sur son réseau habituel. Cliquer sur **Se connecter** si nécessaire. Sur un PC doté d’une seule connexion Wi-Fi, Internet peut être indisponible pendant le transfert.
 
-## Déplacer
+## Copier ou déplacer
 
 Le panneau gauche affiche la destination locale. **Paramètres → Dossier par défaut du PC** définit le dossier à l’ouverture. Le choix initial est le dossier Vidéos de Windows. **Parcourir** et la navigation dans les sous-dossiers changent uniquement la destination courante. L’icône maison rappelle le dossier par défaut.
 
-Le panneau droit permet de filtrer la mémoire interne ou la carte SD. Les vignettes vidéo sont extraites à 10 % du temps de lecture, en privilégiant la version légère LRV quand elle est disponible. L’icône en haut à droite agrandit la vignette. Les originaux sont transférés tels quels, y compris lorsqu’un aperçu est indisponible. Un nombre précédé de + indique des fichiers associés. Survoler le nom pour les consulter.
+Le panneau droit permet de filtrer la mémoire interne ou la carte SD. Les vignettes vidéo sont extraites à 10 % du temps de lecture, en privilégiant la version légère LRV quand elle est disponible. L’icône en haut à droite agrandit la vignette. Les originaux sont transférés tels quels, y compris lorsqu’un aperçu est indisponible. Les extensions sous chaque aperçu indiquent les fichiers à transférer. Survoler le nom pour en consulter la liste.
 
-Sélectionner les médias, cliquer sur **Déplacer vers le PC**, vérifier la destination puis confirmer. Le changement de filtre ou de recherche annule la sélection. Ctrl + K ouvre les commandes, Ctrl + F lance une recherche et F5 actualise la caméra.
+Le menu **Clips vidéo**, sous la galerie ou dans les paramètres, mémorise le choix pour les deux opérations.
+
+- **Vidéo seule (MP4)** transfère le fichier principal du clip. Ce choix par défaut masque les fichiers LRV isolés.
+- **Vidéo + LRV** ajoute la version basse résolution si elle existe. Les LRV isolés sont également visibles et sélectionnables.
+- **Tous les fichiers du clip** inclut les autres fichiers associés reconnus, par exemple les sous-titres de même nom.
+
+Les paires photo JPG et RAW restent groupées. **Copier** vérifie les copies et conserve les fichiers sur la caméra. **Déplacer vers le PC** demande une confirmation, puis vérifie les copies avant de demander la suppression des seuls fichiers transférés. Le micrologiciel de la caméra peut gérer lui-même les aperçus associés. LunaConnect contrôle ceux qui restent accessibles après un déplacement.
+
+Le changement de filtre ou de recherche annule la sélection. Ctrl + K ouvre les commandes, Ctrl + F lance une recherche et F5 actualise la caméra.
 
 ## Protection des fichiers
 
-- Un déplacement est traité par groupe de fichiers associés. Un nom déjà pris reçoit un suffixe numérique. Le transfert commence dans un fichier temporaire unique.
+- Un transfert est traité par groupe de fichiers associés. Un nom déjà pris reçoit un suffixe numérique. Le transfert commence dans un fichier temporaire unique.
 - LunaConnect contrôle la taille, calcule le SHA-256 du flux reçu, demande l’écriture sur le disque puis relit la copie et compare son SHA-256. La copie finale reste verrouillée pendant la suppression. La taille et les métadonnées HTTP disponibles sont à nouveau contrôlées avant la commande.
 - **Relire aussi l’original sur la caméra** permet une comparaison SHA-256 avec une deuxième lecture complète de la source. Cette option double approximativement le volume transféré. Le mode normal ne dispose pas d’une empreinte fournie directement par le firmware.
 - En cas d’échec avant la commande de suppression, l’original est conservé. Une copie complète peut déjà exister sur le PC. Si la caméra ne confirme pas la suppression ou si le fichier reste accessible, le lot s’arrête sans renvoi de la commande. Actualiser et contrôler les deux côtés avant de reprendre.

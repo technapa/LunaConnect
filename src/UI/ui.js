@@ -1,11 +1,17 @@
 'use strict';
 const words={
+ language:['Langue','Language'],copy:['Copier','Copy'],copied:['Éléments copiés et vérifiés','Items copied and verified'],
+ clips:['Clips vidéo','Video clips'],video:['Vidéo seule (MP4)','Video only (MP4)'],lrv:['Vidéo + LRV','Video + LRV'],allClip:['Tous les fichiers du clip','All clip files'],
+ lrvHelp:['Le LRV est une version légère pour les aperçus. Ce choix s’applique aux copies et aux déplacements. Les paires JPG et RAW restent groupées.','LRV is a low-resolution preview. This choice applies to both copying and moving. JPG and RAW pairs stay together.'],
+ excluded:['LunaConnect ne demandera pas la suppression des fichiers exclus.','LunaConnect will not request deletion of excluded files.'],
+ refreshNeeded:['Déplacement terminé. Actualise la galerie pour vérifier les fichiers associés restants.','Move complete. Refresh the gallery to check the remaining companion files.'],
+ onlyProxy:['Les LRV seuls sont masqués. Choisis « Vidéo + LRV » pour les afficher.','Standalone LRV files are hidden. Choose “Video + LRV” to show them.'],
  pc:['Ce PC','This PC'],destination:['Dossier de destination','Destination folder'],choose:['Parcourir…','Browse…'],explore:['Ouvrir dans l’Explorateur','Open in Explorer'],
  up:['Dossier parent','Parent folder'],home:['Revenir au dossier par défaut','Return to default folder'],refresh:['Actualiser','Refresh'],settings:['Paramètres','Settings'],commands:['Commandes (Ctrl + K)','Commands (Ctrl + K)'],close:['Fermer','Close'],search:['Rechercher sur la caméra','Search camera files'],
  wifi:['Réseaux Wi-Fi de Windows','Windows Wi-Fi networks'],connect:['Se connecter','Connect'],offline:['Hors connexion','Disconnected'],online:['Connectée en Wi-Fi','Connected via Wi-Fi'],scanning:['Lecture des stockages…','Reading storage…'],
  pairTitle:['Connecter ta Luna Ultra','Connect your Luna Ultra'],step1:['Sur la caméra, ouvre Réglages → Paramètres Wi-Fi et active le Wi-Fi.','On the camera, open Settings → Wi-Fi Settings and turn Wi-Fi on.'],step2:['Dans Windows, choisis le réseau de la Luna et saisis le mot de passe affiché sur la caméra.','In Windows, select the Luna network and enter the password shown on the camera.'],step3:['La galerie s’ouvre automatiquement. Si besoin, clique sur « Se connecter ».','The gallery opens automatically. If needed, click Connect.'],
  internal:['Mémoire interne','Internal storage'],sd:['Carte SD','SD card'],all:['Tout','All'],selectAll:['Tout sélectionner','Select all'],clear:['Tout désélectionner','Deselect all'],empty:['Aucun média dans cette vue.','No media in this view.'],nothing:['Ce dossier est vide.','This folder is empty.'],localError:['Dossier inaccessible. Choisis une autre destination.','Folder unavailable. Choose another destination.'],
- move:['Déplacer vers le PC','Move to PC'],confirm:['Confirmer le déplacement','Confirm move'],stop:['Arrêter','Stop'],cancel:['Annuler','Cancel'],selection:['Sélection','Selected'],safety:['Vérification SHA-256 avant suppression','SHA-256 verification before deletion'],double:['SHA-256 et relecture intégrale de la caméra','SHA-256 and full camera reread'],question:['Après vérification, les fichiers sélectionnés et leurs fichiers associés seront supprimés définitivement de la caméra.','After verification, selected files and their companions will be permanently deleted from the camera.'],files:['Fichiers','Files'],target:['Vers','To'],
+ move:['Déplacer vers le PC','Move to PC'],confirm:['Confirmer le déplacement','Confirm move'],stop:['Arrêter','Stop'],cancel:['Annuler','Cancel'],selection:['Sélection','Selected'],safety:['Vérification SHA-256 sur le PC','SHA-256 verification on PC'],double:['SHA-256 et relecture intégrale de la caméra','SHA-256 and full camera reread'],question:['Après vérification, les fichiers indiqués ci-dessous seront supprimés définitivement de la caméra.','After verification, the files listed below will be permanently deleted from the camera.'],files:['Fichiers','Files'],target:['Vers','To'],
  default:['Dossier par défaut du PC','Default PC folder'],defaultPick:['Choisir le dossier par défaut…','Choose default folder…'],verification:['Vérification du transfert','Transfer verification'],strict:['Relire aussi l’original sur la caméra','Also reread the original on the camera'],strictHelp:['Le SHA-256 du flux reçu est toujours comparé au fichier relu sur le PC. Cette option ajoute une seconde lecture complète en Wi-Fi.','The received SHA-256 is always checked against the file read back from disk. This option adds a second full read over Wi-Fi.'],
  appearance:['Apparence','Appearance'],light:['Clair','Light'],dark:['Sombre','Dark'],system:['Système','System'],still:['Désactiver les animations','Disable animations'],accent:['Couleur d’accent','Accent color'],
  connectError:['Caméra inaccessible. Vérifie le réseau Wi-Fi de la Luna et ferme la connexion avec le téléphone.','Camera unreachable. Check the Luna Wi-Fi connection and disconnect the phone.'],indexError:['La caméra ne fournit pas de liste exploitable. Actualise la connexion.','Could not read the camera index. Refresh the connection.'],
@@ -29,6 +35,7 @@ const send=(action,data={})=>chrome.webview.postMessage({action,...data});
 const el=(tag,cls='',text='')=>{let e=document.createElement(tag);e.className=cls;e.textContent=text;return e};
 const show=(id,on)=>$(id).hidden=!on, set=(id,text)=>$(id).textContent=text;
 let prefs={language:'fr',theme:'light',accent:'#007aff'},folder='',rows=[],items=[],filter='all',online=false,busy=false,moving=false,asking=false,available=false,done=0,total=0;
+let copying=false;
 let selected=new Set(),pending=new Set(),pics=new Map(),history=[],localError=false;
 const t=k=>words[k][prefs.language==='en'?1:0];
 const time=s=>[...(s>=3600?[Math.floor(s/3600)]:[]),Math.floor(s/60)%60,Math.floor(s)%60].map(n=>String(n).padStart(2,'0')).join(':');
@@ -49,6 +56,11 @@ function theme(){
 }
 function translate(){
  document.documentElement.lang=prefs.language;
+ $('clipDefault').setAttribute('aria-label',t('clips'));
+ for(const selector of all('.clipMode')){
+  selector.replaceChildren(...['video','lrv','all'].map(mode=>new Option(t(mode==='all'?'allClip':mode),mode)));
+  selector.value=prefs.clipMode;
+ }
  all('[data-t]').forEach(e=>e.textContent=t(e.dataset.t));
  all('[data-hint]').forEach(e=>{e.title=t(e.dataset.hint);e.setAttribute('aria-label',e.title)});
  $('query').placeholder=t('search');$('query').setAttribute('aria-label',t('search'));$('theme').setAttribute('aria-label',t('appearance'));$('accent').setAttribute('aria-label',t('accent'));
@@ -56,9 +68,9 @@ function translate(){
 }
 function statusView(){
  show('guide',!online);show('filters',online);show('gallery',online);show('transfer',online||moving);
- set('status',t(online?'online':busy?'scanning':'offline')+(online?' · '+items.length:''));$('status').classList.toggle('online',online);
+ set('status',t(online?'online':busy?'scanning':'offline')+(online?' · '+eligible().length:''));$('status').classList.toggle('online',online);
  $('connect').lastElementChild.textContent=t(online?'refresh':'connect');
- for(let id of ['connect','wifi','pair','pick','up','home','local','settings','commands','query','selectAll'])$(id).disabled=busy||asking;
+ for(let id of ['connect','wifi','pair','pick','up','home','local','settings','commands','query','selectAll','clipMode','clipDefault'])$(id).disabled=busy||asking;
  $('up').disabled||=!$('up').dataset.parent;
  all('#storage button,.check,.file[data-dir]').forEach(e=>e.disabled=busy||asking);
 }
@@ -95,16 +107,24 @@ function renderLocal(){
    list.append(r);
  }
 }
-function visible(){let q=$('query').value.trim().toLowerCase();return items.filter(f=>(filter==='all'||(filter==='sd')===f.sd)&&f.files.some(n=>n.toLowerCase().includes(q)))}
+const planned=f=>f.plans[prefs.clipMode];
+function eligible(){return items.filter(f=>planned(f).length>0)}
+function inView(f){return filter==='all'||(filter==='sd')===f.sd}
+function visible(){let q=$('query').value.trim().toLowerCase();return eligible().filter(f=>inView(f)&&planned(f).some(n=>n.toLowerCase().includes(q)))}
+function extensions(names){
+ const counts=new Map();
+ for(const name of names){const ext=name.split('.').pop().toUpperCase();counts.set(ext,(counts.get(ext)||0)+1)}
+ return [...counts].map(([ext,n])=>n+' '+ext).join(' · ');
+}
 function render(){
  observer.disconnect();let g=$('gallery');g.replaceChildren();
- let list=visible();if(!list.length)g.append(el('div','empty',t('empty')));
+ let list=visible();if(!list.length)g.append(el('div','empty',t(!$('query').value&&items.some(f=>inView(f)&&!planned(f).length)?'onlyProxy':'empty')));
  for(let f of list){
   let card=el('article','clip'),label=el('label'), pic=el('div','picture'),box=el('input','check'),cap=el('div','caption'),meta=el('div','meta');
   pic.innerHTML=icon(f.video?'video':'camera');observe(pic,f.id);box.type='checkbox';box.value=f.id;box.checked=selected.has(f.id);
   box.setAttribute('aria-label',f.name);box.disabled=busy||asking;box.onchange=()=>{box.checked?selected.add(f.id):selected.delete(f.id);summary()};
-  meta.append(el('span','',t(f.sd?'sd':'internal')),el('span','',(f.video?'10 %':f.name.split('.').pop().toUpperCase())+(f.files.length>1?' · +'+(f.files.length-1):'')));
-  cap.append(el('div','clipName',f.name),meta);cap.title=f.files.join('\n');label.append(pic,box,cap);
+  meta.append(el('span','',t(f.sd?'sd':'internal')),el('span','',(f.video?'10 % · ':'')+planned(f).map(n=>n.split('.').pop().toUpperCase()).join(' + ')));
+  cap.append(el('div','clipName',f.name),meta);cap.title=planned(f).join('\n');label.append(pic,box,cap);
   let z=el('button','magnify');z.dataset.icon='zoom';z.innerHTML=icon('zoom');z.title=t('zoom');z.setAttribute('aria-label',z.title);z.onclick=()=>zoom(f.id,f.name);
   card.append(label,z);g.append(card);
  }
@@ -114,18 +134,22 @@ function render(){
 function summary(){
  all('.check').forEach(b=>{b.checked=selected.has(b.value);b.closest('.clip').classList.toggle('chosen',b.checked)});
  let list=visible(),chosen=items.filter(f=>selected.has(f.id));set('selectAll',t(list.length&&list.every(f=>selected.has(f.id))?'clear':'selectAll'));
- $('move').disabled=busy||!available||!chosen.length;
+ let names=chosen.flatMap(planned);
+ $('copy').disabled=$('move').disabled=busy||!available||!names.length;
+ show('copy',!moving&&!asking);show('clipOptions',!moving&&!asking);
+ set('fileTypes',extensions(names));
  show('move',!moving&&!asking);show('confirm',asking);show('cancel',asking);show('stop',moving);show('bar',moving);
- if(moving){set('summary',done+' / '+total);return}
- set('summary',t('selection')+' · '+chosen.length+'    —    '+t('files')+' · '+chosen.reduce((n,f)=>n+f.files.length,0));
+ if(moving){set('summary',t(copying?'copy':'move')+' · '+done+' / '+total);return}
+ set('summary',t('selection')+' · '+chosen.length+'    —    '+t('files')+' · '+names.length);
  set('safety',asking?t('target')+' '+folder:t(prefs.strict?'double':'safety'));
- set('info',asking?t('question'):'');
+ const excluded=chosen.some(f=>planned(f).length!==f.files.length);
+ set('info',asking?t('question')+(excluded?' '+t('excluded'):'')+'\n'+extensions(names):'');
 }
 function ask(flag){asking=flag;statusView();summary();if(flag)$('cancel').focus()}
 function clearPending(){pending.clear();for(const [id,p] of pics)if(!p)pics.delete(id)}
 chrome.webview.addEventListener('message',({data:{type,value:v}})=>{
  switch(type){
-  case 'prefs':prefs=v;for(let key of ['theme','accent','language'])$(key).value=v[key];for(let key of ['strict','still'])$(key).checked=v[key];translate();break;
+  case 'prefs':prefs=v;for(let key of ['theme','accent','language'])$(key).value=v[key];for(let key of ['strict','still'])$(key).checked=v[key];translate();if(!v.languageChosen)$('languages').showModal();break;
   case 'folder':folder=v.folder;set('folder',folder);set('standard',v.standard);$('up').dataset.parent=v.parent||'';available=false;localError=false;for(let r of rows)pics.delete(r.id);rows=[];renderLocal();statusView();summary();break;
   case 'local':rows=v;available=true;localError=false;renderLocal();summary();break;
   case 'localError':localError=true;available=false;renderLocal();summary();break;
@@ -135,10 +159,17 @@ chrome.webview.addEventListener('message',({data:{type,value:v}})=>{
   case 'idle':busy=false;statusView();render();break;
   case 'error':busy=moving=asking=false;announce(t(v),true);statusView();summary();break;
   case 'thumb':pending.delete(v.id);if(document.querySelector('[data-preview="'+v.id+'"]')){pics.set(v.id,v.picture||null);paint(document.querySelector('[data-preview="'+v.id+'"]'),v.picture)}break;
-  case 'moving':busy=moving=true;asking=false;done=0;total=v;announce('');clearPending();$('stop').disabled=false;$('bar').value=0;statusView();summary();break;
+  case 'moving':busy=moving=true;asking=false;done=0;total=v.count;copying=v.copy;announce('');clearPending();$('stop').disabled=false;$('bar').value=0;statusView();summary();break;
   case 'progress':if(moving){set('info',v.name);set('safety',t(v.phase)+(v.rate?' · '+size(v.rate)+'/s · '+size(v.done)+' / '+size(v.total):''));if(v.phase==='receiving'||v.phase==='reread')$('bar').value=v.done/v.total;else $('bar').removeAttribute('value')}break;
-  case 'moved':done=v.done;selected.delete(v.id);items=items.filter(f=>f.id!==v.id);pics.delete(v.id);history.push(...v.names);document.querySelector('.check[value="'+v.id+'"]')?.closest('.clip').remove();summary();break;
-  case 'finished':busy=moving=asking=false;announce(t('completed')+' · '+v.done+(v.error?' — '+v.current+' · '+t(v.error):''),!!v.error);statusView();render();break;
+  case 'transferred':
+   done=v.done;selected.delete(v.id);history.push(...v.names);
+   if(!v.copy){
+    items=items.filter(f=>f.id!==v.id);pics.delete(v.id);
+    if(v.remaining)items.push(v.remaining);
+    document.querySelector('.check[value="'+v.id+'"]')?.closest('.clip').remove();
+   }
+   summary();break;
+  case 'finished':busy=moving=asking=false;announce(t(v.copy?'copied':'completed')+' · '+v.done+(v.error?' — '+v.current+' · '+t(v.error):''),!!v.error);statusView();render();break;
  }
 });
 for(let e of all('[data-icon]'))e.innerHTML=icon(e.dataset.icon);
@@ -148,13 +179,19 @@ $('selectAll').onclick=()=>{let list=visible(),on=list.every(f=>selected.has(f.i
 for(let b of all('[data-filter]'))b.onclick=()=>{filter=b.dataset.filter;selected.clear();render()};
 $('query').oninput=()=>{selected.clear();render()};
 $('move').onclick=()=>ask(true);$('cancel').onclick=()=>ask(false);
-$('confirm').onclick=()=>{if(!asking||busy)return;busy=true;asking=false;statusView();summary();send('move',{ids:[...selected],folder})};
+function startTransfer(action){
+ if(busy||!available||!selected.size||asking!==(action==='move'))return;
+ busy=true;asking=false;statusView();summary();
+ send(action,{ids:[...selected],folder,clipMode:prefs.clipMode});
+}
+$('confirm').onclick=()=>startTransfer('move');
+$('copy').onclick=()=>startTransfer('copy');
 $('stop').onclick=()=>{$('stop').disabled=true;set('safety',t('pending'));send('stop')};
 for(let b of all('[data-close]'))b.onclick=()=>b.closest('dialog').close();
 $('commands').onclick=()=>{
  let panel=$('palette').querySelector('.panel');panel.replaceChildren();
- for(let [key,id] of [['wifi','wifi'],[online?'refresh':'connect','connect'],['choose','pick'],['home','home'],['selectAll','selectAll'],['move','move'],['settings','settings']]){
-  if(!online&&['selectAll','move'].includes(id))continue;
+ for(let [key,id] of [['wifi','wifi'],[online?'refresh':'connect','connect'],['choose','pick'],['home','home'],['selectAll','selectAll'],['copy','copy'],['move','move'],['settings','settings']]){
+  if(!online&&['selectAll','copy','move'].includes(id))continue;
   let b=el('button','',t(key));b.disabled=$(id).disabled;b.onclick=()=>{$('palette').close();$(id).click()};panel.append(b)
  }
  $('palette').showModal()
@@ -168,7 +205,20 @@ document.addEventListener('keydown',e=>{
  if(e.key==='F5')$('connect').click();
  if(e.ctrlKey&&e.key==='a'&&online&&e.target!==$('query')){e.preventDefault();$('selectAll').click()}
 });
+$('languages').oncancel=e=>e.preventDefault();
+for(const lang of ['fr','en']){
+ $(lang==='fr'?'firstFr':'firstEn').onclick=()=>{
+  $('language').value=lang;prefs.languageChosen=true;
+  $('languages').close();save();
+ };
+}
+for(const selector of all('.clipMode'))selector.onchange=()=>{
+ prefs.clipMode=selector.value;
+ for(const f of items)if(!planned(f).length)selected.delete(f.id);
+ save();
+};
 function save(){
+ if(prefs.language!==$('language').value)announce('');
  for(let key of ['language','theme','accent'])prefs[key]=$(key).value;
  for(let key of ['still','strict'])prefs[key]=$(key).checked;
  send('settings',prefs);translate();

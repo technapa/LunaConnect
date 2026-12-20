@@ -36,10 +36,37 @@ using (var bad=new HttpResponseMessage(HttpStatusCode.PartialContent){Content=ne
     bad.Content.Headers.ContentRange=new ContentRangeHeaderValue(0,0,9_000_000_000L);
     Check(Stamp.From(bad).Size==9_000_000_000L,"64-bit video size");
 }
+string lrv=sd.Replace("VID_","LRV_").Replace(".mp4",".LRV");
+var clip=Shot.Group([lrv,sd]).Single();
+Check(clip.Main.Path==sd && clip.Preview.Path==lrv, "video and lightweight preview");
+Check(Shot.Group([sd.Replace("_001.mp4","_00_001.mp4"),lrv.Replace("_001.LRV","_01_001.LRV")]).Single().Files.Length==2,"legacy proxy name");
+Check(Shot.Group(["/DCIM/Camera01/VID_12.MP4","/DCIM/Camera01/LRV_12.lrv"]).Single().Files.Length==2,"short name");
+Check(Shot.Group([lrv]).Single().ForTransfer("video").Length==0,"orphan LRV excluded");
+Check(Shot.Group([sd,sd.Replace(".mp4",".srt"),lrv]).Single().ForTransfer("lrv").Length==2,"skip subtitle in MP4 + LRV");
+Check(Shot.Group([sd,sd.Replace(".mp4",".srt"),lrv]).Single().ForTransfer("all").Length==3,"include subtitle with all files");
+Check(Shot.Group(["/DCIM/Camera01/IMG_123.jpg","/DCIM/Camera01/IMG_123.dng"]).Single().ForTransfer("video").Length==2,"keep RAW and JPG");
+foreach (var action in new[]{TransferAction.Copy,TransferAction.Move})
+foreach (string policy in new[]{"video","lrv","all"})
+{
+    var stub=new Source("good");
+    string[] expected=policy=="video"?[sd]:[sd,lrv];
+    var phases=new List<string>();
+    var dir=Directory.CreateDirectory(Path.Combine(root,action+"-"+policy)).FullName;
+    var paths=await new Transfer(stub,x=>phases.Add(x.Phase)).Run(clip,dir,false,action,policy,default);
+    Check(paths.Select(Path.GetFileName).SequenceEqual(expected.Select(Path.GetFileName)) &&
+        stub.Fetched.SequenceEqual(expected) && phases.Count(p=>p=="verifying")==expected.Length,action+" "+policy+" files and verification");
+    Check(action==TransferAction.Copy ? stub.Deletes==0 && !phases.Contains("removing") :
+        stub.Deletes==1 && stub.Deleted.SequenceEqual(expected),action+" "+policy+" deletion scope");
+}
+var badCopy=new Source("same-size");
+try {
+    await new Transfer(badCopy,_=>{}).Run(clip,root,true,TransferAction.Copy,"video",default);
+    throw new Exception("corrupted copy accepted");
+} catch (InvalidDataException) { Check(badCopy.Deletes==0,"strict copy mismatch"); }
 var dest = Path.Combine(root,shot.Main.Name);
 File.WriteAllText(dest,"existing");
 var good=new Source("good");
-var result=await new Transfer(good,_=>{}).Move(shot,root,false,default);
+var result=await new Transfer(good,_=>{}).Run(shot,root,false,TransferAction.Move,"all",default);
 Check(good.Deletes==1 && File.ReadAllText(dest)=="existing" && File.ReadAllBytes(result.Single()).SequenceEqual(Source.Data),"no overwrite");
 Check(good.Fetches==1 && good.Probes==3,"single download, size and removal probes");
 foreach(string mode in new[]{"cut","disconnect","change","metadata","wrong-size","bad-status","html","no-length","cancel","failed-sidecar","refused","no-ack","same-size","disk-lock","corrupt"})
@@ -60,7 +87,7 @@ foreach(string mode in new[]{"cut","disconnect","change","metadata","wrong-size"
                 catch(IOException) { throw new InvalidDataException("Locked as expected"); }
             }
         });
-        await job.Move(entity,dir,mode=="same-size",cancel.Token);
+        await job.Run(entity,dir,mode=="same-size",TransferAction.Move,"all",cancel.Token);
     }
     catch(Exception ex) when (ex is IOException or OperationCanceledException or InvalidDataException or HttpRequestException)
     {
@@ -80,7 +107,7 @@ if(args.Contains("--legacy")){
     var item=all.First(s=>s.Main.Video);
     var remote=await Preview.Get(cam.Url(item.Main),true,true,default);
     Check(remote.Position==1,"remote 10%");
-    await new Transfer(cam,_=>{}).Move(item,root,true,default);
+    await new Transfer(cam,_=>{}).Run(item,root,true,TransferAction.Move,"all",default);
     Check(!(await cam.Read(default)).Any(x=>x.Main==item.Main),"community simulator delete");
 }
 Console.WriteLine($"{passed} checks passed");
@@ -89,6 +116,7 @@ internal sealed class Source(string mode):ISource
 {
     internal static readonly byte[] Data=[1,2,3,4,5,6];
     public int Deletes,Probes,Fetches;
+    public List<string> Fetched = [], Deleted = [];
     public Task<Stamp?> Probe(Media file,CancellationToken token)
     {
         Probes++;
@@ -98,6 +126,7 @@ internal sealed class Source(string mode):ISource
     public Task<HttpResponseMessage> Fetch(Media file,CancellationToken token)
     {
         Fetches++;
+        Fetched.Add(file.Path);
         if(mode=="disconnect"||mode=="failed-sidecar"&&file.Extension==".lrv") throw new HttpRequestException();
         byte[] bytes=mode=="same-size"&&Fetches==2?[7,8,9,10,11,12]:mode=="cut"?[1,2]:Data;
         var res=new HttpResponseMessage(mode=="bad-status"?HttpStatusCode.PartialContent:HttpStatusCode.OK){
@@ -111,6 +140,7 @@ internal sealed class Source(string mode):ISource
     public Task Delete(Media[] files,CancellationToken token)
     {
         Deletes++;
+        Deleted.AddRange(files.Select(f=>f.Path));
         if(mode=="no-ack") throw new IOException();
         return Task.CompletedTask;
     }

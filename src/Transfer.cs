@@ -7,6 +7,8 @@ namespace LunaConnect;
 internal sealed record ProgressInfo(string Phase, string Name, long Done, long Total, double Rate);
 internal sealed class DeleteUnconfirmed(Exception? cause = null) : IOException("unconfirmed", cause);
 
+internal enum TransferAction { Copy, Move }
+
 internal sealed class Transfer(ISource camera, Action<ProgressInfo> notify)
 {
     const int BufferSize = 512 * 1024;
@@ -93,26 +95,32 @@ internal sealed class Transfer(ISource camera, Action<ProgressInfo> notify)
         finally { if (own) File.Delete(temp); }
     }
 
-    internal async Task<string[]> Move(Shot shot, string folder, bool strict, CancellationToken ct)
+    internal async Task<string[]> Run(Shot shot, string folder, bool strict, TransferAction action,
+        string mode, CancellationToken ct)
     {
         if (!Path.IsPathFullyQualified(folder) || !Directory.Exists(folder)) throw new DirectoryNotFoundException();
+        var files = shot.ForTransfer(mode);
+        if (files.Length == 0 || !Enum.IsDefined(action)) throw new InvalidDataException();
         var copies = new List<Copy>();
         try
         {
-            foreach (var file in shot.Files)
+            foreach (var file in files)
                 copies.Add(await Save(file, folder, strict, ct));
             foreach (var copy in copies)
                 if (await camera.Probe(copy.File, ct) != copy.Stamp || copy.Guard.Length != copy.Stamp.Size)
                     throw new InvalidDataException();
 
+            var targets = copies.Select(c => c.Target).ToArray();
+            if (action == TransferAction.Copy) return targets;
             notify(new("removing", shot.Main.Name, 0, 0, 0));
             ct.ThrowIfCancellationRequested();
             // After dispatch cancellation cannot retract a delete. Finish reconciliation, never retry it.
             try
             {
                 using var finish = new CancellationTokenSource(TimeSpan.FromSeconds(50));
-                await camera.Delete(shot.Files, finish.Token);
-                foreach (var file in shot.Files)
+                // The deletion set is built exclusively from the verified, still-locked copies.
+                await camera.Delete(copies.Select(c => c.File).ToArray(), finish.Token);
+                foreach (var file in files)
                 {
                     for (int attempt = 0; await camera.Probe(file, finish.Token) != null; attempt++)
                     {
@@ -122,7 +130,7 @@ internal sealed class Transfer(ISource camera, Action<ProgressInfo> notify)
                 }
             }
             catch (Exception ex) { throw new DeleteUnconfirmed(ex); }
-            return copies.Select(c => c.Target).ToArray();
+            return targets;
         }
         finally { foreach (var copy in copies) copy.Dispose(); }
     }

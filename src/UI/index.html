@@ -35,19 +35,29 @@
 <button id="selectAll" class="link"></button></div>
 <div id="gallery" class="scroll" hidden></div>
 <div id="transfer" hidden>
+<div class="row clipOptions" id="clipOptions"><label for="clipMode" data-t="clips"></label>
+<select id="clipMode" class="clipMode"></select><small id="fileTypes"></small></div>
 <div id="info" role="status"></div><progress id="bar" max="1" hidden></progress>
 <div class="row"><div class="expand"><strong id="summary"></strong><small id="safety"></small></div>
-<button id="cancel" class="secondary" data-t="cancel" hidden></button><button id="move" class="primary"><i data-icon="left"></i><span data-t="move"></span></button>
+<button id="cancel" class="secondary" data-t="cancel" hidden></button><button id="copy" class="secondary" data-t="copy"></button><button id="move" class="primary"><i data-icon="left"></i><span data-t="move"></span></button>
 <button id="confirm" class="danger" data-t="confirm" hidden></button><button id="stop" class="secondary" data-t="stop" hidden></button></div>
 </div></section>
 </main>
+<dialog id="languages" aria-labelledby="languageTitle"><div class="panel">
+<img width="44" height="44" alt="" src="data:image/png;base64,@LOGO@">
+<h1 id="languageTitle">LunaConnect</h1>
+<p lang="fr">Choisis ta langue</p><p lang="en">Choose your language</p>
+<div class="row"><button id="firstFr" lang="fr" class="secondary">Français</button><button id="firstEn" lang="en" class="secondary">English</button></div>
+</div></dialog>
 <dialog id="options"><div class="heading"><i class="tile" data-icon="settings"></i><h2 class="expand" data-t="settings"></h2><button data-icon="close" data-hint="close" data-close></button></div>
 <div class="panel">
 <h3 data-t="default"></h3><div id="standard"></div><button id="default" class="secondary" data-t="defaultPick"></button>
+<hr><h3 data-t="clips"></h3><select id="clipDefault" class="clipMode"></select>
+<p class="explain" data-t="lrvHelp"></p>
 <hr><h3 data-t="verification"></h3><label><input id="strict" type="checkbox"><span data-t="strict"></span></label><p data-t="strictHelp"></p>
 <hr><h3 data-t="appearance"></h3>
 <div class="row"><select id="theme"><option value="light" data-t="light"></option><option value="dark" data-t="dark"></option><option value="system" data-t="system"></option></select>
-<select id="language" aria-label="Langue / Language"><option value="fr">Français</option><option value="en">English</option></select></div>
+<label for="language" data-t="language"></label><select id="language" aria-label="Langue / Language"><option value="fr">Français</option><option value="en">English</option></select></div>
 <div class="row" id="colors"><input id="accent" maxlength="7" placeholder="#007AFF"></div>
 <label><input id="still" type="checkbox"><span data-t="still"></span></label></div></dialog>
 <dialog id="palette"><div class="heading"><h2 data-t="commands" class="expand"></h2><button data-icon="close" data-hint="close" data-close></button></div><div class="panel"></div></dialog>
