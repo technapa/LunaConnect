@@ -1,0 +1,184 @@
+'use strict';
+const words={
+ pc:['Ce PC','This PC'],destination:['Dossier de destination','Destination folder'],choose:['Parcourir…','Browse…'],explore:['Ouvrir dans l’Explorateur','Open in Explorer'],
+ up:['Dossier parent','Parent folder'],home:['Revenir au dossier par défaut','Return to default folder'],refresh:['Actualiser','Refresh'],settings:['Paramètres','Settings'],commands:['Commandes (Ctrl + K)','Commands (Ctrl + K)'],close:['Fermer','Close'],search:['Rechercher sur la caméra','Search camera files'],
+ wifi:['Réseaux Wi-Fi de Windows','Windows Wi-Fi networks'],connect:['Se connecter','Connect'],offline:['Hors connexion','Disconnected'],online:['Connectée en Wi-Fi','Connected via Wi-Fi'],scanning:['Lecture des stockages…','Reading storage…'],
+ pairTitle:['Connecter ta Luna Ultra','Connect your Luna Ultra'],step1:['Sur la caméra, ouvre Réglages → Paramètres Wi-Fi et active le Wi-Fi.','On the camera, open Settings → Wi-Fi Settings and turn Wi-Fi on.'],step2:['Dans Windows, choisis le réseau de la Luna et saisis le mot de passe affiché sur la caméra.','In Windows, select the Luna network and enter the password shown on the camera.'],step3:['La galerie s’ouvre automatiquement. Si besoin, clique sur « Se connecter ».','The gallery opens automatically. If needed, click Connect.'],
+ internal:['Mémoire interne','Internal storage'],sd:['Carte SD','SD card'],all:['Tout','All'],selectAll:['Tout sélectionner','Select all'],clear:['Tout désélectionner','Deselect all'],empty:['Aucun média dans cette vue.','No media in this view.'],nothing:['Ce dossier est vide.','This folder is empty.'],localError:['Dossier inaccessible. Choisis une autre destination.','Folder unavailable. Choose another destination.'],
+ move:['Déplacer vers le PC','Move to PC'],confirm:['Confirmer le déplacement','Confirm move'],stop:['Arrêter','Stop'],cancel:['Annuler','Cancel'],selection:['Sélection','Selected'],safety:['Vérification SHA-256 avant suppression','SHA-256 verification before deletion'],double:['SHA-256 et relecture intégrale de la caméra','SHA-256 and full camera reread'],question:['Après vérification, les fichiers sélectionnés et leurs fichiers associés seront supprimés définitivement de la caméra.','After verification, selected files and their companions will be permanently deleted from the camera.'],files:['Fichiers','Files'],target:['Vers','To'],
+ default:['Dossier par défaut du PC','Default PC folder'],defaultPick:['Choisir le dossier par défaut…','Choose default folder…'],verification:['Vérification du transfert','Transfer verification'],strict:['Relire aussi l’original sur la caméra','Also reread the original on the camera'],strictHelp:['Le SHA-256 du flux reçu est toujours comparé au fichier relu sur le PC. Cette option ajoute une seconde lecture complète en Wi-Fi.','The received SHA-256 is always checked against the file read back from disk. This option adds a second full read over Wi-Fi.'],
+ appearance:['Apparence','Appearance'],light:['Clair','Light'],dark:['Sombre','Dark'],system:['Système','System'],still:['Désactiver les animations','Disable animations'],accent:['Couleur d’accent','Accent color'],
+ connectError:['Caméra inaccessible. Vérifie le réseau Wi-Fi de la Luna et ferme la connexion avec le téléphone.','Camera unreachable. Check the Luna Wi-Fi connection and disconnect the phone.'],indexError:['La caméra ne fournit pas de liste exploitable. Actualise la connexion.','Could not read the camera index. Refresh the connection.'],
+ lost:['Connexion perdue. Reconnecte la caméra pour actualiser les fichiers.','Connection lost. Reconnect to refresh camera files.'],saveError:['Impossible d’enregistrer les paramètres.','Could not save settings.'],writeError:['Destination inaccessible. Vérifie le dossier du PC.','Destination unavailable. Check the PC folder.'],
+ receiving:['Transfert','Transferring'],reread:['Relecture Wi-Fi','Wi-Fi reread'],verifying:['Vérification sur le PC','Verifying on PC'],removing:['Suppression et contrôle','Deleting and checking'],stopped:['Opération arrêtée.','Operation stopped.'],mismatch:['Vérification impossible ou contenu différent. Original conservé.','Verification failed or content changed. Original preserved.'],
+ failed:['Opération interrompue. Vérifie la connexion et l’espace disponible avant de réessayer.','Operation interrupted. Check the connection and available space before retrying.'],uncertain:['Copie vérifiée sur le PC. Suppression non confirmée. Actualise la caméra avant de réessayer.','Verified copy on PC. Deletion unconfirmed. Refresh the camera before retrying.'],
+ completed:['Éléments déplacés et vérifiés','Items moved and verified'],noThumb:['Aperçu indisponible','Preview unavailable'],zoom:['Agrandir l’aperçu','Enlarge preview'],at:['Aperçu à 10 %','Preview at 10%'],first:['Choisis au moins un média','Select at least one item'],folder:['Dossier','Folder'],pending:['Arrêt après l’opération en cours…','Stopping after the current operation…'],photo:['Photo','Photo']
+};
+const paths={
+ pc:'M4 4h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V6q0-2 2-2M12 18v3m-5 0h10',
+ camera:'M8 6l2-3h4l2 3h4q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V8q0-2 2-2z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+ folder:'M2 7V5q0-1 2-1h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2z M2 9h20',up:'M12 20V4m-7 7 7-7 7 7',left:'M21 12H3m7-7-7 7 7 7',close:'M5 5l14 14m0-14L5 19',
+ home:'M3 11l9-8 9 8v9H15v-7H9v7H3z',refresh:'M20 9a8.6 8.6 0 1 0 0 6m0-11v5h-5',search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6',wifi:'M2 8q10-9 20 0M5 12q7-6 14 0m-11 4q4-4 8 0m-4 4v-.5',
+ settings:'M4 6h9m4 0h3m-16 6h3m4 0h9M4 18h9m4 0h3M17 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M11 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+ command:'M9 9H6a3 3 0 1 1 3-3v12a3 3 0 1 1-3-3h12a3 3 0 1 1-3 3V6a3 3 0 1 1 3 3Z',
+ video:'M3 4h18v16H3zM10 8l6 4-6 4z',file:'M5 3h9l5 5v13H5zM14 3v6h5',zoom:'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6'
+};
+const $=id=>document.getElementById(id), all=q=>[...document.querySelectorAll(q)];
+const icon=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[k]+'"/></svg>';
+const send=(action,data={})=>chrome.webview.postMessage({action,...data});
+const el=(tag,cls='',text='')=>{let e=document.createElement(tag);e.className=cls;e.textContent=text;return e};
+const show=(id,on)=>$(id).hidden=!on, set=(id,text)=>$(id).textContent=text;
+let prefs={language:'fr',theme:'light',accent:'#007aff'},folder='',rows=[],items=[],filter='all',online=false,busy=false,moving=false,asking=false,available=false,done=0,total=0;
+let selected=new Set(),pending=new Set(),pics=new Map(),history=[],localError=false;
+const t=k=>words[k][prefs.language==='en'?1:0];
+const time=s=>[...(s>=3600?[Math.floor(s/3600)]:[]),Math.floor(s/60)%60,Math.floor(s)%60].map(n=>String(n).padStart(2,'0')).join(':');
+function size(n){let u=prefs.language==='fr'?['o','Ko','Mo','Go','To']:['B','KB','MB','GB','TB'],j=0;while(n>=1000&&j<4){n/=1000;j++}return n.toLocaleString(prefs.language,{maximumFractionDigits:1})+' '+u[j]}
+function announce(text,warning=false){set('notice',text);$('notice').classList.toggle('warn',warning);show('notice',!!text)}
+function theme(){
+ const root=document.documentElement,dark=prefs.theme==='dark'||prefs.theme==='system'&&matchMedia('(prefers-color-scheme:dark)').matches;
+ root.classList.toggle('dark',dark);root.classList.toggle('still',prefs.still);
+ let a=prefs.accent;if(!/^#[0-9a-f]{6}$/i.test(a))a='#007aff';
+ let rgb=a.slice(1).match(/../g).map(x=>parseInt(x,16)),mix=(rgb,c,f)=>rgb.map(x=>Math.round(x*(1-f)+c*f));
+ const lum=c=>c.map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0);
+ let actual=dark?mix(rgb,255,.4):rgb,ink=actual;
+ while(dark?lum(ink)<.36:lum(ink)>.147)ink=mix(ink,dark?255:0,.08);
+ const css=c=>'rgb('+c.join(',')+')';
+ root.style.setProperty('--accent',css(actual));root.style.setProperty('--action',css(ink));root.style.setProperty('--on',lum(actual)>.179?'black':'white');
+ root.style.setProperty('--soft','color-mix(in srgb,'+a+(dark?' 28%':' 12%')+',var(--card))');
+ all('.swatch').forEach(e=>e.classList.toggle('active',e.title===a));
+}
+function translate(){
+ document.documentElement.lang=prefs.language;
+ all('[data-t]').forEach(e=>e.textContent=t(e.dataset.t));
+ all('[data-hint]').forEach(e=>{e.title=t(e.dataset.hint);e.setAttribute('aria-label',e.title)});
+ $('query').placeholder=t('search');$('query').setAttribute('aria-label',t('search'));$('theme').setAttribute('aria-label',t('appearance'));$('accent').setAttribute('aria-label',t('accent'));
+ statusView();renderLocal();render();theme();
+}
+function statusView(){
+ show('guide',!online);show('filters',online);show('gallery',online);show('transfer',online||moving);
+ set('status',t(online?'online':busy?'scanning':'offline')+(online?' · '+items.length:''));$('status').classList.toggle('online',online);
+ $('connect').lastElementChild.textContent=t(online?'refresh':'connect');
+ for(let id of ['connect','wifi','pair','pick','up','home','local','settings','commands','query','selectAll'])$(id).disabled=busy||asking;
+ $('up').disabled||=!$('up').dataset.parent;
+ all('#storage button,.check,.file[data-dir]').forEach(e=>e.disabled=busy||asking);
+}
+const observer=new IntersectionObserver(entries=>{
+ for(const en of entries)if(en.isIntersecting&&en.target.isConnected&&!busy){
+   const id=en.target.dataset.preview;observer.unobserve(en.target);
+   if(pics.has(id)) paint(en.target,pics.get(id));
+   else if(!pending.has(id)){pending.add(id);send('thumb',{id})}
+ }
+},{rootMargin:'70px'});
+function paint(box,p){
+ if(!box)return;
+ if(!p){box.title=t('noThumb');if(box.classList.contains('picture'))box.replaceChildren(el('small','',t('noThumb')));return}
+ let img=el('img');img.src=p.image;img.alt=p.duration?t('at'):t('photo');box.replaceChildren(img);
+ if(p.duration&&box.classList.contains('picture'))box.append(el('span','time',time(p.duration)));
+ box.title=p.duration?t('at')+' · '+time(p.position):t('photo');
+}
+function observe(box,id){box.dataset.preview=id;if(pics.has(id))paint(box,pics.get(id));else observer.observe(box)}
+function zoom(id,name){
+ let p=pics.get(id);if(!p){announce(t('noThumb'));return}
+ let dlg=$('zoom');dlg.querySelector('img').src=p.image;dlg.querySelector('h2').textContent=name;
+ dlg.querySelector('p').textContent=p.duration?t('at')+' · '+time(p.position)+' / '+time(p.duration):t('photo');dlg.showModal();
+}
+function renderLocal(){
+ let list=$('localList');list.replaceChildren();
+ if(!rows.length)list.append(el('div','empty',t(localError?'localError':'nothing')));
+ for(let f of rows){
+   let media=/^\.(mp4|mov|lrv|jpg|jpeg|webp|png|insp|insv)$/i.test(f.ext);
+   let r=el(f.dir||media?'button':'div','file'), tile=el('i','tile'), info=el('div','expand');
+   tile.innerHTML=icon(f.dir?'folder':media?'video':'file');info.append(el('div','',f.name),el('small','',f.dir?t('folder'):size(f.bytes)));
+   r.append(tile,info);r.title=f.name;
+   if(f.dir){r.dataset.dir='1';r.onclick=()=>{if(!busy&&!asking)send('enter',{id:f.id})}}
+   else if(media){observe(tile,f.id);r.onclick=()=>zoom(f.id,f.name)}
+   list.append(r);
+ }
+}
+function visible(){let q=$('query').value.trim().toLowerCase();return items.filter(f=>(filter==='all'||(filter==='sd')===f.sd)&&f.files.some(n=>n.toLowerCase().includes(q)))}
+function render(){
+ observer.disconnect();let g=$('gallery');g.replaceChildren();
+ let list=visible();if(!list.length)g.append(el('div','empty',t('empty')));
+ for(let f of list){
+  let card=el('article','clip'),label=el('label'), pic=el('div','picture'),box=el('input','check'),cap=el('div','caption'),meta=el('div','meta');
+  pic.innerHTML=icon(f.video?'video':'camera');observe(pic,f.id);box.type='checkbox';box.value=f.id;box.checked=selected.has(f.id);
+  box.setAttribute('aria-label',f.name);box.disabled=busy||asking;box.onchange=()=>{box.checked?selected.add(f.id):selected.delete(f.id);summary()};
+  meta.append(el('span','',t(f.sd?'sd':'internal')),el('span','',(f.video?'10 %':f.name.split('.').pop().toUpperCase())+(f.files.length>1?' · +'+(f.files.length-1):'')));
+  cap.append(el('div','clipName',f.name),meta);cap.title=f.files.join('\n');label.append(pic,box,cap);
+  let z=el('button','magnify');z.dataset.icon='zoom';z.innerHTML=icon('zoom');z.title=t('zoom');z.setAttribute('aria-label',z.title);z.onclick=()=>zoom(f.id,f.name);
+  card.append(label,z);g.append(card);
+ }
+ all('[data-preview]').forEach(b=>{if(!pics.has(b.dataset.preview))observer.observe(b)});
+ all('[data-filter]').forEach(b=>b.classList.toggle('active',b.dataset.filter===filter));summary();
+}
+function summary(){
+ all('.check').forEach(b=>{b.checked=selected.has(b.value);b.closest('.clip').classList.toggle('chosen',b.checked)});
+ let list=visible(),chosen=items.filter(f=>selected.has(f.id));set('selectAll',t(list.length&&list.every(f=>selected.has(f.id))?'clear':'selectAll'));
+ $('move').disabled=busy||!available||!chosen.length;
+ show('move',!moving&&!asking);show('confirm',asking);show('cancel',asking);show('stop',moving);show('bar',moving);
+ if(moving){set('summary',done+' / '+total);return}
+ set('summary',t('selection')+' · '+chosen.length+'    —    '+t('files')+' · '+chosen.reduce((n,f)=>n+f.files.length,0));
+ set('safety',asking?t('target')+' '+folder:t(prefs.strict?'double':'safety'));
+ set('info',asking?t('question'):'');
+}
+function ask(flag){asking=flag;statusView();summary();if(flag)$('cancel').focus()}
+function clearPending(){pending.clear();for(const [id,p] of pics)if(!p)pics.delete(id)}
+chrome.webview.addEventListener('message',({data:{type,value:v}})=>{
+ switch(type){
+  case 'prefs':prefs=v;for(let key of ['theme','accent','language'])$(key).value=v[key];for(let key of ['strict','still'])$(key).checked=v[key];translate();break;
+  case 'folder':folder=v.folder;set('folder',folder);set('standard',v.standard);$('up').dataset.parent=v.parent||'';available=false;localError=false;for(let r of rows)pics.delete(r.id);rows=[];renderLocal();statusView();summary();break;
+  case 'local':rows=v;available=true;localError=false;renderLocal();summary();break;
+  case 'localError':localError=true;available=false;renderLocal();summary();break;
+  case 'scanning':busy=true;announce('');statusView();break;
+  case 'offline':online=false;asking=false;selected.clear();items=[];pics.clear();clearPending();statusView();render();break;
+  case 'shots':items=v;online=true;filter='all';$('query').value='';selected.clear();statusView();break;
+  case 'idle':busy=false;statusView();render();break;
+  case 'error':busy=moving=asking=false;announce(t(v),true);statusView();summary();break;
+  case 'thumb':pending.delete(v.id);if(document.querySelector('[data-preview="'+v.id+'"]')){pics.set(v.id,v.picture||null);paint(document.querySelector('[data-preview="'+v.id+'"]'),v.picture)}break;
+  case 'moving':busy=moving=true;asking=false;done=0;total=v;announce('');clearPending();$('stop').disabled=false;$('bar').value=0;statusView();summary();break;
+  case 'progress':if(moving){set('info',v.name);set('safety',t(v.phase)+(v.rate?' · '+size(v.rate)+'/s · '+size(v.done)+' / '+size(v.total):''));if(v.phase==='receiving'||v.phase==='reread')$('bar').value=v.done/v.total;else $('bar').removeAttribute('value')}break;
+  case 'moved':done=v.done;selected.delete(v.id);items=items.filter(f=>f.id!==v.id);pics.delete(v.id);history.push(...v.names);document.querySelector('.check[value="'+v.id+'"]')?.closest('.clip').remove();summary();break;
+  case 'finished':busy=moving=asking=false;announce(t('completed')+' · '+v.done+(v.error?' — '+v.current+' · '+t(v.error):''),!!v.error);statusView();render();break;
+ }
+});
+for(let e of all('[data-icon]'))e.innerHTML=icon(e.dataset.icon);
+for(let id of ['pick','up','home','local','explore','wifi','connect','default'])$(id).onclick=()=>send(id);
+$('pair').onclick=()=>send('wifi');$('settings').onclick=()=>$('options').showModal();
+$('selectAll').onclick=()=>{let list=visible(),on=list.every(f=>selected.has(f.id));for(let f of list)on?selected.delete(f.id):selected.add(f.id);summary()};
+for(let b of all('[data-filter]'))b.onclick=()=>{filter=b.dataset.filter;selected.clear();render()};
+$('query').oninput=()=>{selected.clear();render()};
+$('move').onclick=()=>ask(true);$('cancel').onclick=()=>ask(false);
+$('confirm').onclick=()=>{if(!asking||busy)return;busy=true;asking=false;statusView();summary();send('move',{ids:[...selected],folder})};
+$('stop').onclick=()=>{$('stop').disabled=true;set('safety',t('pending'));send('stop')};
+for(let b of all('[data-close]'))b.onclick=()=>b.closest('dialog').close();
+$('commands').onclick=()=>{
+ let panel=$('palette').querySelector('.panel');panel.replaceChildren();
+ for(let [key,id] of [['wifi','wifi'],[online?'refresh':'connect','connect'],['choose','pick'],['home','home'],['selectAll','selectAll'],['move','move'],['settings','settings']]){
+  if(!online&&['selectAll','move'].includes(id))continue;
+  let b=el('button','',t(key));b.disabled=$(id).disabled;b.onclick=()=>{$('palette').close();$(id).click()};panel.append(b)
+ }
+ $('palette').showModal()
+};
+document.addEventListener('keydown',e=>{
+ if(document.querySelector('dialog[open]'))return;
+ if(e.key==='Escape'&&asking)ask(false);
+ if(busy||asking)return;
+ if(e.ctrlKey&&e.key==='k')$('commands').click();
+ if(e.ctrlKey&&e.key==='f')$('query').focus();
+ if(e.key==='F5')$('connect').click();
+ if(e.ctrlKey&&e.key==='a'&&online&&e.target!==$('query')){e.preventDefault();$('selectAll').click()}
+});
+function save(){
+ for(let key of ['language','theme','accent'])prefs[key]=$(key).value;
+ for(let key of ['still','strict'])prefs[key]=$(key).checked;
+ send('settings',prefs);translate();
+}
+for(let id of ['theme','language','still','strict','accent'])$(id).onchange=()=>{
+ if(!/^#[0-9a-f]{6}$/i.test($('accent').value))$('accent').value=prefs.accent;save()
+};
+for(let color of ['#007aff','#30b0c7','#ff9500','#af52de','#ff3b30','#636366']){
+ let b=el('button','swatch');b.style.background=color;b.title=color;b.setAttribute('aria-label',color);
+ b.onclick=()=>{$('accent').value=color;save()};$('colors').insertBefore(b,$('accent'))
+}
+matchMedia('(prefers-color-scheme:dark)').onchange=theme;
+send('ready');

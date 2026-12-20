@@ -1,0 +1,55 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<style>@STYLE@</style></head>
+<body>
+<header><div class="brand"><img src="data:image/png;base64,@LOGO@" alt="">LunaConnect</div>
+<label id="searchBox"><i data-icon="search"></i><input id="query" type="search" autocomplete="off"></label>
+<div class="tools"><button id="commands" data-icon="command" data-hint="commands"></button><button id="settings" data-icon="settings" data-hint="settings"></button></div></header>
+<main>
+<section class="card" id="pc">
+<div class="heading"><i class="tile" data-icon="pc"></i><div class="expand"><h2 data-t="pc"></h2><small data-t="destination"></small></div>
+<button data-icon="folder" id="explore" data-hint="explore"></button></div>
+<div class="pathBlock"><div id="folder"></div><div class="row"><button id="pick" class="secondary"><i data-icon="folder"></i><span data-t="choose"></span></button>
+<div class="space"></div><button id="up" data-icon="up" data-hint="up"></button><button id="home" data-icon="home" data-hint="home"></button><button id="local" data-icon="refresh" data-hint="refresh"></button></div></div>
+<div id="localList" class="scroll"></div>
+</section>
+<section class="card" id="camera">
+<div class="heading"><i class="tile" data-icon="camera"></i><div class="expand"><h2>Insta360 Luna Ultra</h2><small id="status"></small></div>
+<button id="wifi" data-icon="wifi" data-hint="wifi"></button><button id="connect" class="secondary"><i data-icon="refresh"></i><span></span></button></div>
+<div id="notice" role="status" hidden></div>
+<div id="guide" class="scroll">
+<div class="tutorial">
+<svg class="diagram" viewBox="0 0 280 112" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<rect x="14" y="24" width="102" height="66" rx="6"/><path d="M66 90v12m-21 0h42M14 78h102"/>
+<g class="accent"><path d="M46 59l15-14 10 9 10-10 13 15"/><circle cx="45" cy="40" r="4"/>
+<path d="M137 48q25-22 50 0m-41 10q16-14 32 0m-23 10q7-6 14 0"/><circle cx="162" cy="77" r="2" fill="currentColor"/></g>
+<rect x="215" y="9" width="50" height="34" rx="9"/><circle cx="231" cy="26" r="10"/><circle cx="253" cy="26" r="6"/>
+<path d="M209 24v13q0 13 14 13h18v6m4-13v7h-5"/><rect x="222" y="56" width="36" height="49" rx="7"/><rect x="229" y="63" width="22" height="19" rx="3"/><circle cx="241" cy="93" r="4" class="accent"/>
+</svg>
+<h1 data-t="pairTitle"></h1>
+<ol><li data-t="step1"></li><li data-t="step2"></li><li data-t="step3"></li></ol>
+<button id="pair" class="primary"><i data-icon="wifi"></i><span data-t="wifi"></span></button>
+</div></div>
+<div id="filters" hidden><div class="segmented" id="storage">
+<button data-filter="all" data-t="all"></button><button data-filter="internal" data-t="internal"></button><button data-filter="sd" data-t="sd"></button></div>
+<button id="selectAll" class="link"></button></div>
+<div id="gallery" class="scroll" hidden></div>
+<div id="transfer" hidden>
+<div id="info" role="status"></div><progress id="bar" max="1" hidden></progress>
+<div class="row"><div class="expand"><strong id="summary"></strong><small id="safety"></small></div>
+<button id="cancel" class="secondary" data-t="cancel" hidden></button><button id="move" class="primary"><i data-icon="left"></i><span data-t="move"></span></button>
+<button id="confirm" class="danger" data-t="confirm" hidden></button><button id="stop" class="secondary" data-t="stop" hidden></button></div>
+</div></section>
+</main>
+<dialog id="options"><div class="heading"><i class="tile" data-icon="settings"></i><h2 class="expand" data-t="settings"></h2><button data-icon="close" data-hint="close" data-close></button></div>
+<div class="panel">
+<h3 data-t="default"></h3><div id="standard"></div><button id="default" class="secondary" data-t="defaultPick"></button>
+<hr><h3 data-t="verification"></h3><label><input id="strict" type="checkbox"><span data-t="strict"></span></label><p data-t="strictHelp"></p>
+<hr><h3 data-t="appearance"></h3>
+<div class="row"><select id="theme"><option value="light" data-t="light"></option><option value="dark" data-t="dark"></option><option value="system" data-t="system"></option></select>
+<select id="language" aria-label="Langue / Language"><option value="fr">Français</option><option value="en">English</option></select></div>
+<div class="row" id="colors"><input id="accent" maxlength="7" placeholder="#007AFF"></div>
+<label><input id="still" type="checkbox"><span data-t="still"></span></label></div></dialog>
+<dialog id="palette"><div class="heading"><h2 data-t="commands" class="expand"></h2><button data-icon="close" data-hint="close" data-close></button></div><div class="panel"></div></dialog>
+<dialog id="zoom"><div class="heading"><h2 class="expand"></h2><button data-icon="close" data-hint="close" data-close></button></div><img alt=""><p></p></dialog>
+<script>@JS@</script></body></html>

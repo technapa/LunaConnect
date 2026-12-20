@@ -1,0 +1,129 @@
+using System.Security.Cryptography;
+using System.Diagnostics;
+using System.Net;
+
+namespace LunaConnect;
+
+internal sealed record ProgressInfo(string Phase, string Name, long Done, long Total, double Rate);
+internal sealed class DeleteUnconfirmed(Exception? cause = null) : IOException("unconfirmed", cause);
+
+internal sealed class Transfer(ISource camera, Action<ProgressInfo> notify)
+{
+    const int BufferSize = 512 * 1024;
+    sealed record Copy(Media File, Stamp Stamp, string Target, FileStream Guard) : IDisposable
+    {
+        public void Dispose() => Guard.Dispose();
+    }
+
+    async Task<byte[]> Receive(Media file, Stamp stamp, Stream? output, CancellationToken ct)
+    {
+        using var response = await camera.Fetch(file, ct);
+        if (response.StatusCode != HttpStatusCode.OK || Stamp.From(response) != stamp) throw new InvalidDataException();
+        await using var input = await response.Content.ReadAsStreamAsync(ct);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        using var idle = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var clock = Stopwatch.StartNew();
+        var bytes = new byte[BufferSize];
+        long total = 0, last = -200;
+        while (true)
+        {
+            idle.CancelAfter(30000);
+            int read = await input.ReadAsync(bytes, idle.Token);
+            if (read == 0) break;
+            if (read > stamp.Size - total) throw new InvalidDataException();
+            hash.AppendData(bytes, 0, read);
+            if (output != null) await output.WriteAsync(bytes.AsMemory(0, read), ct);
+            total += read;
+            if (clock.ElapsedMilliseconds - last >= 150 || total == stamp.Size)
+            {
+                last = clock.ElapsedMilliseconds;
+                notify(new(output == null ? "reread" : "receiving", file.Name, total, stamp.Size,
+                    total / Math.Max(0.01, clock.Elapsed.TotalSeconds)));
+            }
+        }
+        if (total != stamp.Size) throw new InvalidDataException();
+        return hash.GetHashAndReset();
+    }
+
+    static string Commit(string temp, string folder, string name)
+    {
+        for (int index = 0; index < 10000; index++)
+        {
+            string dest = Path.Combine(folder, index == 0 ? name :
+                $"{Path.GetFileNameWithoutExtension(name)} ({index}){Path.GetExtension(name)}");
+            try { File.Move(temp, dest, false); return dest; }
+            catch (IOException) when (File.Exists(dest) || Directory.Exists(dest)) { }
+        }
+        throw new IOException();
+    }
+
+    async Task<Copy> Save(Media file, string folder, bool strict, CancellationToken ct)
+    {
+        if (!Media.Valid(file.Path)) throw new InvalidDataException();
+        var stamp = await camera.Probe(file, ct) ?? throw new InvalidDataException();
+        string temp = Path.Combine(folder, $".luna-{Guid.NewGuid():N}.part");
+        bool own = false;
+        try
+        {
+            byte[] expected;
+            await using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan))
+            {
+                own = true;
+                expected = await Receive(file, stamp, output, ct);
+                output.Flush(true);
+            }
+            ct.ThrowIfCancellationRequested();
+            string target = Commit(temp, folder, file.Name);
+            own = false;
+            // Keep the final file read-locked through deletion, including all of a clip's companions.
+            var guard = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read,
+                BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            try
+            {
+                notify(new("verifying", file.Name, 0, stamp.Size, 0));
+                if (guard.Length != stamp.Size || !(await SHA256.HashDataAsync(guard, ct)).SequenceEqual(expected))
+                    throw new InvalidDataException();
+                if (strict && !(await Receive(file, stamp, null, ct)).SequenceEqual(expected))
+                    throw new InvalidDataException();
+                return new(file, stamp, target, guard);
+            }
+            catch { guard.Dispose(); throw; }
+        }
+        finally { if (own) File.Delete(temp); }
+    }
+
+    internal async Task<string[]> Move(Shot shot, string folder, bool strict, CancellationToken ct)
+    {
+        if (!Path.IsPathFullyQualified(folder) || !Directory.Exists(folder)) throw new DirectoryNotFoundException();
+        var copies = new List<Copy>();
+        try
+        {
+            foreach (var file in shot.Files)
+                copies.Add(await Save(file, folder, strict, ct));
+            foreach (var copy in copies)
+                if (await camera.Probe(copy.File, ct) != copy.Stamp || copy.Guard.Length != copy.Stamp.Size)
+                    throw new InvalidDataException();
+
+            notify(new("removing", shot.Main.Name, 0, 0, 0));
+            ct.ThrowIfCancellationRequested();
+            // After dispatch cancellation cannot retract a delete. Finish reconciliation, never retry it.
+            try
+            {
+                using var finish = new CancellationTokenSource(TimeSpan.FromSeconds(50));
+                await camera.Delete(shot.Files, finish.Token);
+                foreach (var file in shot.Files)
+                {
+                    for (int attempt = 0; await camera.Probe(file, finish.Token) != null; attempt++)
+                    {
+                        if (attempt >= 3) throw new DeleteUnconfirmed();
+                        await Task.Delay(350, finish.Token);
+                    }
+                }
+            }
+            catch (Exception ex) { throw new DeleteUnconfirmed(ex); }
+            return copies.Select(c => c.Target).ToArray();
+        }
+        finally { foreach (var copy in copies) copy.Dispose(); }
+    }
+}

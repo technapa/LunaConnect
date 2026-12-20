@@ -1,0 +1,117 @@
+using LunaConnect;
+using System.Net;
+using System.Net.Http.Headers;
+
+var root = Directory.CreateDirectory(Path.Combine("artifacts","checks-"+Guid.NewGuid().ToString("N"))).FullName;
+int passed=0;
+void Check(bool ok,string name)
+{
+    if (!ok) throw new Exception(name);
+    Console.WriteLine($"OK {++passed} {name}");
+}
+string path="/storage_internal/DCIM/Camera01/VID_20261219_124010_001.mp4";
+string sd="/DCIM/Camera01/VID_20261219_124010_001.mp4";
+Shot shot = new([new Media(path)]);
+Check(Convert.ToHexString(Wire.Packet(16,8,1,[8,48,8,15,8,11]))=="55434432010C04100F0000000800020100008000000830080F080B7C008E7C","captured UCD2 frame");
+Check(Wire.Packet(15).SequenceEqual(Convert.FromHexString("55434432010c050f000000003705477c")), "captured hello");
+Check(Wire.Page(3,150).SequenceEqual(new byte[]{8,2,16,150,1,24,50,32,3}),"SD page 4");
+Check(Wire.Decode([16,50]).Paths.Count==0,"empty last page");
+byte[] entry=Wire.DeleteBody([path]);
+Check(Wire.Decode([10,(byte)entry.Length,..entry]).Paths.Single()==path,"nested list");
+Check(Wire.Decode([..entry,16,1]).Total==1,"list count");
+Check(!Media.Valid("/DCIM/Camera01/../IMG.jpg")&&!Media.Valid("/DCIM/Camera01/CON.mp4")&&
+      !Media.Valid(sd+".tmp")&&!Media.Valid(sd+"\n")&&!Media.Valid("/DCIM/Camera01/a.mp4:foo.jpg"),"untrusted paths");
+Check(Shot.Group([path,sd,sd.Replace("VID_","LRV_").Replace(".mp4",".lrv")]) is [_,_] two &&
+    two.Single(s=>s.Main.Sd).Files.Length==2,"storage identity and sidecar");
+Check(Shot.Group([sd,sd.Replace("_001.mp4","_01_001.mp4")]).Length==2,"ambiguous video pair remains separate");
+Check(Shot.Group(["/DCIM/Camera01/IMG_123.jpg","/DCIM/Camera01/IMG_123.dng"]).Single().Files.Length==2,"RAW pair");
+var p=await Preview.Get(Path.GetFullPath("artifacts/media/internal/"+shot.Main.Name),true,false,default);
+using(var jpg=new MemoryStream(Convert.FromBase64String(p.Image.Split(',')[1])))
+using(var bmp=new Bitmap(jpg)){
+    var color=bmp.GetPixel(20,20);
+    Check(p.Duration==10 && p.Position==1 && color.B>220 && color.R<16 && color.G<16,"blue at 10%, not red at zero");
+}
+using (var bad=new HttpResponseMessage(HttpStatusCode.PartialContent){Content=new ByteArrayContent([1])})
+{
+    bad.Content.Headers.ContentRange=new ContentRangeHeaderValue(0,0,9_000_000_000L);
+    Check(Stamp.From(bad).Size==9_000_000_000L,"64-bit video size");
+}
+var dest = Path.Combine(root,shot.Main.Name);
+File.WriteAllText(dest,"existing");
+var good=new Source("good");
+var result=await new Transfer(good,_=>{}).Move(shot,root,false,default);
+Check(good.Deletes==1 && File.ReadAllText(dest)=="existing" && File.ReadAllBytes(result.Single()).SequenceEqual(Source.Data),"no overwrite");
+Check(good.Fetches==1 && good.Probes==3,"single download, size and removal probes");
+foreach(string mode in new[]{"cut","disconnect","change","metadata","wrong-size","bad-status","html","no-length","cancel","failed-sidecar","refused","no-ack","same-size","disk-lock","corrupt"})
+{
+    var source = new Source(mode);
+    var dir=Directory.CreateDirectory(Path.Combine(root,mode)).FullName;
+    using var cancel = new CancellationTokenSource();
+    bool failed=false;
+    FileStream? block=null;
+    try {
+        var entity=mode=="failed-sidecar"?new Shot([shot.Main,new Media(path.Replace("VID_","LRV_").Replace(".mp4",".lrv"))]):shot;
+        var job=new Transfer(source,info=>{
+            if(mode=="cancel" && info.Phase=="removing") cancel.Cancel();
+            if(mode=="disk-lock" && info.Phase=="receiving")
+                block=File.Open(Path.Combine(dir,shot.Main.Name),FileMode.CreateNew,FileAccess.Write,FileShare.None);
+            if(mode=="corrupt" && info.Phase=="verifying") {
+                try { File.WriteAllBytes(Path.Combine(dir,shot.Main.Name),[0]); }
+                catch(IOException) { throw new InvalidDataException("Locked as expected"); }
+            }
+        });
+        await job.Move(entity,dir,mode=="same-size",cancel.Token);
+    }
+    catch(Exception ex) when (ex is IOException or OperationCanceledException or InvalidDataException or HttpRequestException)
+    {
+        failed=true;
+        if(mode is "refused" or "no-ack") Check(ex is DeleteUnconfirmed,"uncertain status");
+    }
+    finally {block?.Dispose();}
+    bool dispatched=mode is "refused" or "no-ack" or "disk-lock";
+    Check(failed==(mode!="disk-lock") && source.Deletes==(dispatched?1:0) && !Directory.EnumerateFiles(dir,"*.part").Any(),mode);
+    if(dispatched)Check(Directory.GetFiles(dir).Any(f=>File.ReadAllBytes(f).SequenceEqual(Source.Data)),"verified local copy remaining");
+}
+if(args.Contains("--legacy")){
+    using var cam=new Camera(true,16666,18081,true);
+    await cam.Connect(default);
+    Shot[] all=await cam.Read(default);
+    Check(all.Length>0,"community simulator HTML fallback");
+    var item=all.First(s=>s.Main.Video);
+    var remote=await Preview.Get(cam.Url(item.Main),true,true,default);
+    Check(remote.Position==1,"remote 10%");
+    await new Transfer(cam,_=>{}).Move(item,root,true,default);
+    Check(!(await cam.Read(default)).Any(x=>x.Main==item.Main),"community simulator delete");
+}
+Console.WriteLine($"{passed} checks passed");
+
+internal sealed class Source(string mode):ISource
+{
+    internal static readonly byte[] Data=[1,2,3,4,5,6];
+    public int Deletes,Probes,Fetches;
+    public Task<Stamp?> Probe(Media file,CancellationToken token)
+    {
+        Probes++;
+        if(Deletes>0 && mode!="refused") return Task.FromResult<Stamp?>(null);
+        return Task.FromResult<Stamp?>(new Stamp(mode=="change"&&Probes==2?7:6,mode=="metadata"&&Probes==2?"\"other\"":null,null));
+    }
+    public Task<HttpResponseMessage> Fetch(Media file,CancellationToken token)
+    {
+        Fetches++;
+        if(mode=="disconnect"||mode=="failed-sidecar"&&file.Extension==".lrv") throw new HttpRequestException();
+        byte[] bytes=mode=="same-size"&&Fetches==2?[7,8,9,10,11,12]:mode=="cut"?[1,2]:Data;
+        var res=new HttpResponseMessage(mode=="bad-status"?HttpStatusCode.PartialContent:HttpStatusCode.OK){
+            Content=new ByteArrayContent(bytes)
+        };
+        res.Content.Headers.ContentLength=mode=="wrong-size"?3:6;
+        if(mode=="no-length")res.Content.Headers.ContentLength=null;
+        if(mode=="html")res.Content.Headers.ContentType=new MediaTypeHeaderValue("text/html");
+        return Task.FromResult(res);
+    }
+    public Task Delete(Media[] files,CancellationToken token)
+    {
+        Deletes++;
+        if(mode=="no-ack") throw new IOException();
+        return Task.CompletedTask;
+    }
+}

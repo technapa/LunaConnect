@@ -1,0 +1,14 @@
+artifacts/
+bin/
+obj/
+.vs/
+*.user
+*.p8
+*.pem
+*.key
+.env*
+*.pfx
+node_modules/
+dist/
+build/
+downloads/

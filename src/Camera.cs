@@ -1,0 +1,184 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text.RegularExpressions;
+
+namespace LunaConnect;
+
+internal sealed record Media(string Path)
+{
+    internal string Name => System.IO.Path.GetFileName(Path);
+    internal bool Sd => !Path.StartsWith("/storage_internal/", StringComparison.Ordinal);
+    internal string Extension => System.IO.Path.GetExtension(Path).ToLowerInvariant();
+    internal bool Video => Extension is ".mov" or ".mp4" or ".lrv" or ".insv";
+    internal string Key => System.IO.Path.GetDirectoryName(Path) + "/" +
+        Regex.Replace(System.IO.Path.GetFileNameWithoutExtension(Name),
+            @"^(?:VID|LRV|LIV)_(\d{8}_\d{6})_(?:\d{2}_)?(\d+)$", "$1_$2", RegexOptions.IgnoreCase);
+
+    internal static bool Valid(string path) => path.Length < 300 &&
+        Regex.IsMatch(path, @"\A/(?:storage_internal/|sdcard/)?DCIM/Camera[0-9]{1,4}/[A-Za-z0-9_][A-Za-z0-9_. -]{0,180}\.(?i:mp4|mov|lrv|jpg|jpeg|heic|png|dng|insp|insv|webp|wav|aac|srt)\z",
+            RegexOptions.CultureInvariant) &&
+        !Regex.IsMatch(System.IO.Path.GetFileName(path), @"^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])\.", RegexOptions.IgnoreCase);
+}
+
+internal sealed record Shot(Media[] Files)
+{
+    internal Media Main => Files[0];
+    internal Media Preview => Main.Video ? Files.FirstOrDefault(x => x.Extension == ".lrv") ?? Main
+        : Files.FirstOrDefault(x => x.Extension is ".jpg" or ".jpeg") ?? Main;
+    // Never hide a second main clip behind the first one's checkbox.
+    static IEnumerable<Shot> Pair(IGrouping<string,Media> group)
+    {
+        var entries = group.OrderBy(x => x.Extension switch {
+            ".lrv" => 5, ".wav" or ".aac" or ".srt" => 4, ".dng" => 2, _ => 1 }).ToArray();
+        if (entries.Count(x => x.Video && x.Extension != ".lrv") > 1 ||
+            entries.Count(x => x.Extension is ".jpg" or ".jpeg" or ".png" or ".heic" or ".webp") > 1)
+            return entries.Select(f => new Shot([f]));
+        return [new Shot(entries)];
+    }
+    internal static Shot[] Group(IEnumerable<string> paths) => paths.Where(Media.Valid)
+        .Distinct(StringComparer.Ordinal).Select(p => new Media(p)).GroupBy(x => x.Key)
+        .SelectMany(Pair)
+        .OrderByDescending(x => Regex.Match(x.Main.Name, @"\d{8}_\d{6}").Value).ThenBy(x => x.Main.Name).ToArray();
+}
+
+internal record Stamp(long Size, string? Etag, DateTimeOffset? Modified)
+{
+    internal static Stamp From(HttpResponseMessage r)
+    {
+        var h = r.Content.Headers;
+        if (h.ContentEncoding.Any(e => e != "identity") || h.ContentType?.MediaType?.StartsWith("text/") == true)
+            throw new InvalidDataException();
+        long? length = r.StatusCode switch {
+            HttpStatusCode.OK when h.ContentRange == null => h.ContentLength,
+            HttpStatusCode.PartialContent when h.ContentRange is { From: 0, To: 0, Unit:"bytes" } &&
+                h.ContentLength == 1 => h.ContentRange.Length,
+            _ => null
+        };
+        if (length is not > 0) throw new InvalidDataException();
+        return new Stamp(length.Value, r.Headers.ETag?.ToString(), h.LastModified);
+    }
+}
+
+internal interface ISource
+{
+    Task<Stamp?> Probe(Media file, CancellationToken token);
+    Task<HttpResponseMessage> Fetch(Media file, CancellationToken token);
+    Task Delete(Media[] files, CancellationToken token);
+}
+
+internal sealed class Camera(bool mock = false, int controlPort = 6666, int mediaPort = 18080, bool legacyMock = false) : ISource, IDisposable
+{
+    readonly ControlLink link = new(mock && legacyMock);
+    readonly HttpClient http = new(new SocketsHttpHandler {
+        AllowAutoRedirect = false, UseProxy = false, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(5),
+        MaxConnectionsPerServer = 4, MaxResponseDrainSize = 0
+    }) {
+        BaseAddress = new Uri(mock ? $"http://127.0.0.1:{mediaPort}/" : "http://192.168.42.1/"),
+        Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 8388608
+    };
+    public bool Alive => link.Alive;
+    internal Task Connect(CancellationToken token) => link.Open(http.BaseAddress!.Host, mock ? controlPort : 6666, token);
+    internal string Url(Media file) => Media.Valid(file.Path) ? new Uri(http.BaseAddress!, file.Path).AbsoluteUri : throw new InvalidDataException();
+
+    async Task<HashSet<string>> ListPages(int storage, CancellationToken token)
+    {
+        var paths = new HashSet<string>(StringComparer.Ordinal);
+        for (int offset = 0; offset < 100000;)
+        {
+            var data = await link.Exchange(13, Wire.Page(storage, offset), token);
+            if (data.Length == 0 || data is [0]) break;
+            var (page, total) = Wire.Decode(data);
+            if (page.Count == 0) break;
+            int before = paths.Count;
+            paths.UnionWith(page);
+            offset += page.Count;
+            if (paths.Count == before || offset >= total || (total == null && page.Count < 50)) break;
+        }
+        return paths;
+    }
+
+    // The control connection can be ready several seconds before HTTP access.
+    // Retry only read-only requests, never the delete command.
+    async Task WaitForMedia(string? sample, CancellationToken token)
+    {
+        for (int attempt=0; ; attempt++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, sample ?? "/storage_internal/DCIM/");
+            if (sample!=null) request.Headers.Range = new RangeHeaderValue(0,0);
+            using var response = await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token);
+            if (response.StatusCode is not (HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized)) return;
+            if (attempt>=8)
+            {
+                if (sample!=null) response.EnsureSuccessStatusCode();
+                return;
+            }
+            await Task.Delay(500,token);
+        }
+    }
+
+    async Task<IEnumerable<string>> Index(string root, CancellationToken token)
+    {
+        static IEnumerable<string> Links(string html) =>
+            Regex.Matches(html, @"<a\s+href=""([^""]{1,512})""", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1))
+                .Select(m => Uri.UnescapeDataString(WebUtility.HtmlDecode(m.Groups[1].Value)));
+        var result = new List<string>();
+        var dirs = Links(await http.GetStringAsync(root, token)).Where(d => Regex.IsMatch(d, @"\ACamera\d{1,4}/\z"));
+        foreach (var dir in dirs.Distinct().Take(100))
+        {
+            string folder = root + dir;
+            foreach (string name in Links(await http.GetStringAsync(folder, token)))
+                if (Media.Valid(folder + name)) result.Add(folder + name);
+        }
+        return result;
+    }
+
+    public async Task<Shot[]> Read(CancellationToken token)
+    {
+        var paths = new HashSet<string>(StringComparer.Ordinal);
+        int answered = 0;
+        foreach (int storage in new[] {2,3})
+        {
+            try { paths.UnionWith(await ListPages(storage, token)); answered++; }
+            catch (CameraRefusal) { }
+        }
+        if (paths.Count == 0 || answered < 2)
+        {
+            try { paths.UnionWith(await ListPages(0, token)); answered++; }
+            catch (CameraRefusal) { }
+        }
+        await WaitForMedia(paths.FirstOrDefault(Media.Valid),token);
+        foreach (string root in new[]{"/storage_internal/DCIM/","/DCIM/"})
+        {
+            if (paths.Any(p => p.StartsWith(root, StringComparison.Ordinal))) continue;
+            try { paths.UnionWith(await Index(root, token)); answered++; }
+            catch (HttpRequestException) { }
+        }
+        if (answered == 0 || paths.Count != 0 && !paths.Any(Media.Valid)) throw new InvalidDataException();
+        return Shot.Group(paths);
+    }
+
+    async Task<HttpResponseMessage> Get(Media file, bool probe, CancellationToken token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, Url(file));
+        request.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true };
+        request.Headers.AcceptEncoding.ParseAdd("identity");
+        if (probe) request.Headers.Range = new RangeHeaderValue(0,0);
+        return await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
+    }
+
+    public async Task<Stamp?> Probe(Media file, CancellationToken token)
+    {
+        using var r = await Get(file, true, token);
+        if (r.StatusCode == HttpStatusCode.NotFound) return null;
+        r.EnsureSuccessStatusCode();
+        return Stamp.From(r);
+    }
+
+    public Task<HttpResponseMessage> Fetch(Media file, CancellationToken token) => Get(file, false, token);
+    public async Task Delete(Media[] files, CancellationToken token)
+    {
+        if (files.Length is < 1 or > 50 || !Alive) throw new InvalidOperationException();
+        await link.Exchange(12, Wire.DeleteBody(files.Select(f => f.Path)), token);
+    }
+    public void Dispose() { link.Dispose(); http.Dispose(); }
+}
