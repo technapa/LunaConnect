@@ -11,6 +11,14 @@ internal sealed record Media(string Path)
     internal bool Sd => !Path.StartsWith("/storage_internal/", StringComparison.Ordinal);
     internal string Extension => System.IO.Path.GetExtension(Path).ToLowerInvariant();
     internal bool Video => Extension is ".mov" or ".mp4" or ".lrv" or ".insv";
+    internal DateTime? Captured
+    {
+        get {
+            var value = Regex.Match(Name, @"(?:^|_)([0-9]{8}_[0-9]{6})(?=_|\.)").Groups[1].Value;
+            return DateTime.TryParseExact(value,"yyyyMMdd_HHmmss",System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None,out var time) ? time : null;
+        }
+    }
     internal string Key
     {
         get
@@ -47,9 +55,17 @@ internal sealed record Shot(Media[] Files)
     // Only an unambiguous proxy from this camera listing may be removed without a local copy.
     internal Media? ProxyToDiscard(string mode)
     {
-        if (mode != "video" || Main.Extension != ".mp4") return null;
-        return Files.Where(f => f.Extension == ".lrv").ToArray() is [var proxy] &&
-            StringComparer.OrdinalIgnoreCase.Equals(proxy.Key, Main.Key) ? proxy : null;
+        return mode == "video" && Main.Extension == ".mp4" ? PairedLrv : null;
+    }
+
+    internal Media? PairedLrv => Main.Video && Main.Extension != ".lrv" &&
+        Files.Where(f => f.Extension == ".lrv").ToArray() is [var proxy] &&
+        StringComparer.OrdinalIgnoreCase.Equals(proxy.Key, Main.Key) ? proxy : null;
+
+    // Deletion is independent of the import policy. Other sidecars remain on the camera.
+    internal Media[] ForDeletion()
+    {
+        return PairedLrv is { } lrv ? [Main, lrv] : [Main];
     }
 
     // Never hide a second main clip behind the first one's checkbox.

@@ -15,22 +15,22 @@ internal sealed class PreviewRelay : IAsyncDisposable
     readonly string path = "/" + Guid.NewGuid().ToString("N");
     internal string Url { get; }
 
-    internal PreviewRelay(Camera camera, Media file, CancellationToken token)
+    internal PreviewRelay(Camera camera, Media file, CancellationToken token, bool playback = false)
     {
         life = CancellationTokenSource.CreateLinkedTokenSource(token);
-        life.CancelAfter(TimeSpan.FromSeconds(31));
+        if (!playback) life.CancelAfter(TimeSpan.FromSeconds(31));
         listener.Start(4);
         if (OperatingSystem.IsMacOS()) path += file.Video ? ".mp4" : file.Extension;
         Url = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}{path}";
-        pump = Serve(camera, file, life.Token);
+        pump = Serve(camera, file, life.Token, playback);
     }
 
-    async Task Serve(Camera camera, Media file, CancellationToken token)
+    async Task Serve(Camera camera, Media file, CancellationToken token, bool playback)
     {
         // A seek can open another connection before the previous stream closes.
         var active = new List<Task>();
         try {
-            for (int i=0; i<128; i++) {
+            for (int i=0; playback || i<128; i++) {
                 active.RemoveAll(t=>t.IsCompletedSuccessfully);
                 if (active.Count>=4) {
                     var done = await Task.WhenAny(active).WaitAsync(token);
@@ -85,7 +85,7 @@ internal sealed class PreviewRelay : IAsyncDisposable
             else return;
             string content = file.Video ? "video/mp4" : file.Extension switch {
                 ".png"=>"image/png", ".heic"=>"image/heic", ".webp"=>"image/webp", _=>"image/jpeg" };
-            await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nConnection: close\r\nAccept-Ranges: bytes\r\nContent-Type: {content}\r\nContent-Length: {size}\r\n\r\n"),token);
+            await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nConnection: close\r\nCache-Control: no-store\r\nAccept-Ranges: bytes\r\nContent-Type: {content}\r\nContent-Length: {size}\r\n\r\n"),token);
             if (limit == null) await response.Content.CopyToAsync(stream,token);
             else {
                 await using var input = await response.Content.ReadAsStreamAsync(token);

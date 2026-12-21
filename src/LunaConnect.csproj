@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>LunaConnect</AssemblyName>
     <ApplicationIcon>../assets/LunaConnect.ico</ApplicationIcon>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
     <Company>TechNapa</Company>
     <Copyright>Copyright (c) 2026 TechNapa</Copyright>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>

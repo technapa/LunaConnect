@@ -28,6 +28,7 @@ internal sealed partial class MainWindow
     readonly bool test = false;
     string folder = "";
     Camera? camera;
+    PreviewRelay? player;
     bool busy, moving, closeAfter, ready, attempted;
     CancellationTokenSource job = new(), previews = new();
     readonly SemaphoreSlim slots = new(2);
@@ -74,7 +75,25 @@ internal sealed partial class MainWindow
         Send("offline");
     }
 
-    void ResetPreviews() { previews.Cancel(); previews = new(); }
+    void StopPlayback()
+    {
+        var old = player;
+        player = null;
+        if (old != null) _ = old.DisposeAsync().AsTask();
+    }
+
+    void ResetPreviews() { StopPlayback(); previews.Cancel(); previews = new(); }
+
+    void Play(string id, bool original, int request)
+    {
+        StopPlayback();
+        if (camera is not {Alive:true} || !shots.TryGetValue(id,out var shot) || !shot.Main.Video)
+        { Send("error","lost"); return; }
+        camera.RequireNetwork();
+        var media = original ? shot.Main : shot.PairedLrv ?? shot.Main;
+        player = new PreviewRelay(camera,media,previews.Token,playback:true);
+        Send("playback",new {id,request,url=player.Url});
+    }
 
     async Task Connect()
     {
@@ -161,18 +180,20 @@ internal sealed partial class MainWindow
     }
 
     static object Describe(string id, Shot shot) => new {
-        id, name=shot.Main.Name, sd=shot.Main.Sd, video=shot.Main.Video,
+        id, name=shot.Main.Name, sd=shot.Main.Sd, video=shot.Main.Video, captured=shot.Main.Captured,
+        hasProxy=shot.PairedLrv!=null, deletion=shot.ForDeletion().Select(f=>f.Name).ToArray(),
         discardLrv=shot.ProxyToDiscard("video")?.Name,
         plans=new[]{"video","lrv","all"}.ToDictionary(mode=>mode,mode=>shot.ForTransfer(mode).Select(f=>f.Name).ToArray())
     };
 
-    async Task TransferSelection(string[] ids, string expectedFolder, TransferAction action, string mode)
+    async Task ProcessSelection(string[] ids, string expectedFolder, TransferAction action, string mode)
     {
         if (camera==null || !camera.Alive || expectedFolder!=folder || ids.Length==0 ||
             !Safety.ValidBatch(ids,expectedFolder,folder,mode,prefs.ClipMode,shots)) { Send("error","lost"); return; }
         busy=moving=true; job=new(); ResetPreviews();
         bool copy = action == TransferAction.Copy;
-        Send("moving",new { count=ids.Length,copy });
+        bool deleting = action == TransferAction.Delete;
+        Send("moving",new { count=ids.Length,copy,deleting });
         int done = 0;
         string? error = null;
         string current = "";
@@ -181,17 +202,34 @@ internal sealed partial class MainWindow
             source.RequireNetwork();
             var progress = new Progress<ProgressInfo>(p=> { if (moving) Send("progress",p); });
             var transfer = new Transfer(source, ((IProgress<ProgressInfo>)progress).Report);
+#if PRIVATE_MOVES
+            if (deleting) {
+                // A card change or a new pairing must never extend the confirmed list.
+                var fresh = (await source.Read(job.Token)).ToDictionary(s=>s.Main);
+                foreach (var id in ids) {
+                    var expected = shots[id];
+                    if (!fresh.TryGetValue(expected.Main,out var found) ||
+                        !expected.ForDeletion().SequenceEqual(found.ForDeletion()))
+                        throw new InvalidDataException();
+                }
+            }
+#endif
             foreach (var id in ids) {
                 var shot = shots[id];
                 current=shot.Main.Name;
                 job.Token.ThrowIfCancellationRequested();
-                var targets = await Task.Run(()=>transfer.Run(shot,folder,prefs.Strict || !copy,action,mode,job.Token));
+                string[] targets = [];
+#if PRIVATE_MOVES
+                if (deleting) await transfer.Discard(shot,job.Token);
+                else
+#endif
+                    targets = await Task.Run(()=>transfer.Run(shot,folder,prefs.Strict || !copy,action,mode,job.Token));
                 done++;
                 object? remaining = null;
                 if (!copy) {
                     shots.Remove(id);
                     var proxy = shot.ProxyToDiscard(mode);
-                    var excluded = shot.Files.Except(shot.ForTransfer(mode)).Where(f=>f!=proxy).ToArray();
+                    var excluded = shot.Files.Except(deleting ? shot.ForDeletion() : shot.ForTransfer(mode)).Where(f=>f!=proxy).ToArray();
                     if (excluded.Length > 0) {
                         // Recheck remaining companions before making them selectable again.
                         var present = new List<Media>();
@@ -201,7 +239,7 @@ internal sealed partial class MainWindow
                         }
                         catch (Exception ex) when (ex is IOException or HttpRequestException or
                             OperationCanceledException or InvalidDataException) {
-                            // The move is already confirmed. Do not leave its old selection actionable.
+                            // Removal is confirmed. Do not leave its old selection actionable.
                             error = job.IsCancellationRequested ? "stopped" : "refreshNeeded";
                             present.Clear();
                         }
@@ -216,14 +254,14 @@ internal sealed partial class MainWindow
                 if (error!=null) break;
             }
         }
-        catch (DeleteUnconfirmed) { error="uncertain"; Disconnect(); }
+        catch (DeleteUnconfirmed) { error=deleting?"deleteUncertain":"uncertain"; Disconnect(); }
         catch (Exception) when (camera == null || !camera.Alive) { error="lost"; Disconnect(); }
-        catch (Exception ex) { error=job.IsCancellationRequested?"stopped":
+        catch (Exception ex) { error=job.IsCancellationRequested?"stopped":deleting?"deleteFailed":
             ex is InvalidDataException?"mismatch":ex is UnauthorizedAccessException or DirectoryNotFoundException?"writeError":"failed"; }
         finally {
             busy=moving=false;
-            Send("finished",new {done,error,current,copy});
-            if (closeAfter) Close(); else await Local();
+            Send("finished",new {done,error,current,copy,deleting});
+            if (closeAfter) Close(); else if (!deleting) await Local();
         }
     }
 
@@ -246,7 +284,7 @@ internal sealed partial class MainWindow
             if (!ready) return;
             if (action=="stop") { job.Cancel(); return; }
             if (busy) return;
-            if (action is not ("move" or "thumb")) permit.Clear();
+            if (action is not ("move" or "delete" or "thumb")) permit.Clear();
             switch(action)
             {
                 case "wifi":
@@ -266,28 +304,37 @@ internal sealed partial class MainWindow
                     if (!test && Directory.Exists(folder)) Explore();
                     break;
                 case "thumb": await Thumbnail(Read("id")); break;
+                case "play": Play(Read("id"),root.GetProperty("original").GetBoolean(),root.GetProperty("request").GetInt32()); break;
+                case "endPlay": StopPlayback(); break;
                 case "copy":
-                    await TransferSelection(root.GetProperty("ids").Deserialize<string[]>()!, Read("folder"),
+                    await ProcessSelection(root.GetProperty("ids").Deserialize<string[]>()!, Read("folder"),
                         TransferAction.Copy,Read("clipMode"));
                     break;
 #if PRIVATE_MOVES
                 case "prepareMove":
                 case "move":
+                case "prepareDelete":
+                case "delete":
+                    bool deleting=action is "prepareDelete" or "delete";
                     var ids=root.GetProperty("ids").Deserialize<string[]>()!;
-                    var target=Read("folder");
+                    var target=deleting ? folder : Read("folder");
                     var mode=Read("clipMode");
                     if (camera==null || !camera.Alive || !Safety.ValidBatch(ids,target,folder,mode,prefs.ClipMode,shots))
                     { permit.Clear(); Send("error","lost"); break; }
-                    if (action=="prepareMove")
+                    // The operation is bound to the permit. A move can never authorize a discard.
+                    string purpose = deleting ? "delete-"+mode : mode;
+                    if (action is "prepareMove" or "prepareDelete")
                     {
-                        Send("prepared",permit.Prepare(ids,target,mode).ToString("N"));
+                        Send(deleting?"preparedDelete":"prepared",permit.Prepare(ids,target,purpose).ToString("N"));
                         break;
                     }
-                    if (!permit.Consume(Read("permit"),ids,target,mode)) { Send("error","expired"); break; }
-                    await TransferSelection(ids,target,TransferAction.Move,mode);
+                    if (!permit.Consume(Read("permit"),ids,target,purpose)) { Send("error","expired"); break; }
+                    await ProcessSelection(ids,target,deleting?TransferAction.Delete:TransferAction.Move,mode);
                     break;
 #else
                 case "prepareMove":
+                case "prepareDelete":
+                case "delete":
                 case "move": Send("error","copyOnly"); break;
 #endif
                 case "settings":

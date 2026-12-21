@@ -5,7 +5,7 @@
     <UseAppHost>false</UseAppHost>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
     <DebugType>none</DebugType>
     <DefineConstants Condition="'$(CopyOnly)' != 'true'">$(DefineConstants);PRIVATE_MOVES</DefineConstants>
     <DefineConstants Condition="'$(UiHarness)' == 'true'">$(DefineConstants);UI_HARNESS</DefineConstants>

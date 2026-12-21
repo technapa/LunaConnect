@@ -1,5 +1,5 @@
 <!doctype html><html lang="fr"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-@PAGEKEY@'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-@PAGEKEY@'; img-src data:; media-src http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
 <style>@STYLE@</style></head>
 <body>
 <header><div class="brand"><img src="data:image/png;base64,@LOGO@" alt="">LunaConnect</div>
@@ -36,7 +36,9 @@
 <div id="gallery" class="scroll" hidden></div>
 <div id="transfer" hidden>
 <div class="row clipOptions" id="clipOptions"><label for="clipMode" data-t="clips"></label>
-<select id="clipMode" class="clipMode"></select><small id="fileTypes"></small></div>
+<select id="clipMode" class="clipMode"></select><small id="fileTypes"></small>
+<button id="delete" class="danger" hidden disabled><i data-icon="trash"></i><span data-t="delete"></span></button></div>
+<div id="deleteList" class="scroll" hidden></div>
 <div id="info" role="status"></div><progress id="bar" max="1" hidden></progress>
 <div class="row"><div class="expand"><strong id="summary"></strong><small id="safety"></small></div>
 <button id="cancel" class="secondary" data-t="cancel" hidden></button><button id="copy" class="secondary" data-t="copy"></button><button id="move" class="primary"><i data-icon="left"></i><span data-t="move"></span></button>
@@ -61,5 +63,10 @@
 <div class="row" id="colors"><input id="accent" maxlength="7" placeholder="#007AFF"></div>
 <label><input id="still" type="checkbox"><span data-t="still"></span></label></div></dialog>
 <dialog id="palette"><div class="heading"><h2 data-t="commands" class="expand"></h2><button data-icon="close" data-hint="close" data-close></button></div><div class="panel"></div></dialog>
+<dialog id="player" aria-labelledby="playerTitle">
+<div class="heading"><h2 class="expand" id="playerTitle"></h2>
+<select id="quality" data-hint="quality"><option value="proxy" data-t="proxy"></option><option value="original" data-t="original"></option></select>
+<button data-icon="close" data-hint="close" data-close autofocus></button></div>
+<div id="screen"></div><p role="status" id="playStatus"></p></dialog>
 <dialog id="zoom"><div class="heading"><h2 class="expand"></h2><button data-icon="close" data-hint="close" data-close></button></div><img alt=""><p></p></dialog>
 <script nonce="@PAGEKEY@">@JS@</script></body></html>

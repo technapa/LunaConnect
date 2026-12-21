@@ -116,6 +116,7 @@ internal sealed partial class MainWindow
     void Close()
     {
         ready=false;
+        StopPlayback();
         previews.Cancel();
         camera?.Dispose();
         Closed=true;

@@ -20,6 +20,9 @@ clips until your camera and firmware have been checked.
 5. Full edition only. Moving just the MP4 also deletes the matched LRV
    without saving the LRV. A move rereads the camera before deletion.
    If a deletion is uncertain, check both locations before retrying.
+6. Click Play on a camera thumbnail to watch the LRV or original.
+   In Full, Delete permanently erases the listed files and matched
+   LRV from the camera without making a local copy.
 
 FRANÇAIS
 
@@ -40,6 +43,9 @@ micrologiciel ne sont pas validés.
 5. Édition Full uniquement. Déplacer le MP4 seul supprime aussi son LRV sans
    le copier. La caméra est relue avant suppression. En cas d’incertitude,
    vérifiez les deux emplacements avant de reprendre.
+6. Cliquez sur le triangle de lecture pour lire le LRV ou l’original.
+   Dans Full, Supprimer efface définitivement les fichiers indiqués
+   et le LRV associé sur la caméra sans faire de copie locale.
 
 https://dotnet.microsoft.com/download/dotnet/10.0
 https://developer.microsoft.com/microsoft-edge/webview2/

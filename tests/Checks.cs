@@ -12,6 +12,12 @@ void Check(bool ok,string name)
 string path="/storage_internal/DCIM/Camera01/VID_20261219_124010_001.mp4";
 string sd="/DCIM/Camera01/VID_20261219_124010_001.mp4";
 Shot shot = new([new Media(path)]);
+Check(shot.Main.Captured == new DateTime(2026,12,19,12,40,10,DateTimeKind.Unspecified) &&
+    shot.Main.Captured?.Kind == DateTimeKind.Unspecified,"camera wall clock without timezone conversion");
+Check(new Media("IMG_20240229_235959_001.jpg").Captured == new DateTime(2024,2,29,23,59,59) &&
+    new Media("IMG_20260229_235959_001.jpg").Captured == null &&
+    new Media("VID_20261219_246001_00_001.mp4").Captured == null &&
+    new Media("VID_123.mp4").Captured == null,"validate dates, times and missing timestamps");
 Check(Convert.ToHexString(Wire.Packet(16,8,1,[8,48,8,15,8,11]))=="55434432010C04100F0000000800020100008000000830080F080B7C008E7C","captured UCD2 frame");
 Check(Wire.Packet(15).SequenceEqual(Convert.FromHexString("55434432010c050f000000003705477c")), "captured hello");
 Check(Wire.Page(3,150).SequenceEqual(new byte[]{8,2,16,150,1,24,50,32,3}),"SD page 4");
@@ -94,6 +100,28 @@ Check(Shot.Group([sd.Replace(".mp4",".mov"),lrv]).Single().ProxyToDiscard("video
 var legacy=Shot.Group([sd.Replace("_001.mp4","_00_001.mp4"),lrv.Replace("_001.LRV","_01_001.LRV")]).Single();
 Check(legacy.ProxyToDiscard("video")==legacy.Preview,"legacy stream numbers");
 var withSidecars=Shot.Group([sd,lrv,sd.Replace(".mp4",".srt"),sd.Replace(".mp4",".wav")]).Single();
+Check(legacy.ForDeletion().SequenceEqual(legacy.Files) && isolated.All(s=>s.ForDeletion().Length==1) &&
+    Shot.Group([sd,lrv,sd.Replace(".mp4",".lrv")]).Single().ForDeletion().SequenceEqual([clip.Main]),
+    "delete pairs legacy names and never guesses between multiple proxies or storage locations");
+var discard=new Source("good");
+await new Transfer(discard,_=>{}).Discard(withSidecars,default);
+Check(discard.Deletes==1 && discard.Deleted.SequenceEqual([sd,lrv]) && discard.Fetches==0 &&
+    discard.Probes==6,"delete MP4 and LRV without saving or deleting subtitles and audio, check both absences");
+foreach (string failure in new[]{"cancel","change","no-ack","proxy-remains"}) {
+    var stub=new Source(failure);
+    using var cancel=new CancellationTokenSource();
+    var transfer=new Transfer(stub,p=>{if(failure=="cancel")cancel.Cancel();});
+    try {
+        await transfer.Discard(failure=="change"?shot:clip,cancel.Token);
+        throw new Exception("incomplete deletion accepted");
+    }
+    catch (DeleteUnconfirmed) when (failure is "no-ack" or "proxy-remains") {
+        Check(stub.Deletes==1 && stub.Fetches==0,"unconfirmed delete without retries "+failure);
+    }
+    catch (Exception ex) when (ex is OperationCanceledException or InvalidDataException) {
+        Check(stub.Deletes==0 && failure is "cancel" or "change","abort before delete "+failure);
+    }
+}
 var scoped=new Source("good");
 await new Transfer(scoped,_=>{}).Run(withSidecars,root,true,TransferAction.Move,"video",default);
 Check(scoped.Deleted.SequenceEqual([sd,lrv]) && scoped.Fetched.SequenceEqual([sd,sd]),"strict move keeps subtitles and audio, rereads MP4 only");

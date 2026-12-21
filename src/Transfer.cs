@@ -7,7 +7,7 @@ namespace LunaConnect;
 internal sealed record ProgressInfo(string Phase, string Name, long Done, long Total, double Rate);
 internal sealed class DeleteUnconfirmed(Exception? cause = null) : IOException("unconfirmed", cause);
 
-internal enum TransferAction { Copy, Move }
+internal enum TransferAction { Copy, Move, Delete }
 
 internal sealed class Transfer(ISource camera, Action<ProgressInfo> notify)
 {
@@ -100,7 +100,7 @@ internal sealed class Transfer(ISource camera, Action<ProgressInfo> notify)
     {
         if (!Path.IsPathFullyQualified(folder) || !Directory.Exists(folder)) throw new DirectoryNotFoundException();
         var files = shot.ForTransfer(mode);
-        if (files.Length == 0 || !Enum.IsDefined(action)) throw new InvalidDataException();
+        if (files.Length == 0 || action is not (TransferAction.Copy or TransferAction.Move)) throw new InvalidDataException();
         var proxy = action == TransferAction.Move ? shot.ProxyToDiscard(mode) : null;
         Stamp? proxyStamp = null;
         if (proxy != null)
@@ -132,24 +132,42 @@ internal sealed class Transfer(ISource camera, Action<ProgressInfo> notify)
                         throw new InvalidDataException();
                 }
             }
-            ct.ThrowIfCancellationRequested();
-            // After dispatch cancellation cannot retract a delete. Finish reconciliation, never retry it.
-            try
-            {
-                using var finish = new CancellationTokenSource(TimeSpan.FromSeconds(50));
-                await camera.Delete(removals, finish.Token);
-                foreach (var file in removals)
-                {
-                    for (int attempt = 0; await camera.Probe(file, finish.Token) != null; attempt++)
-                    {
-                        if (attempt >= 3) throw new DeleteUnconfirmed();
-                        await Task.Delay(350, finish.Token);
-                    }
-                }
-            }
-            catch (Exception ex) { throw new DeleteUnconfirmed(ex); }
+            await RemoveAndCheck(removals,ct);
             return targets;
         }
         finally { foreach (var copy in copies) copy.Dispose(); }
+    }
+
+#if PRIVATE_MOVES
+    internal async Task Discard(Shot shot, CancellationToken ct)
+    {
+        var files = shot.ForDeletion();
+        var stamps = new Dictionary<Media,Stamp>();
+        foreach (var file in files) {
+            if (!Media.Valid(file.Path)) throw new InvalidDataException();
+            stamps.Add(file,await camera.Probe(file,ct) ?? throw new InvalidDataException());
+        }
+        foreach (var file in files)
+            if (await camera.Probe(file,ct) != stamps[file]) throw new InvalidDataException();
+        notify(new("removing",shot.Main.Name,0,0,0));
+        await RemoveAndCheck(files,ct);
+    }
+#endif
+
+    async Task RemoveAndCheck(Media[] removals, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        // After dispatch cancellation cannot retract a delete. Finish reconciliation, never retry it.
+        try {
+            using var finish = new CancellationTokenSource(TimeSpan.FromSeconds(50));
+            await camera.Delete(removals, finish.Token);
+            foreach (var file in removals) {
+                for (int attempt = 0; await camera.Probe(file, finish.Token) != null; attempt++) {
+                    if (attempt >= 3) throw new DeleteUnconfirmed();
+                    await Task.Delay(350, finish.Token);
+                }
+            }
+        }
+        catch (Exception ex) { throw new DeleteUnconfirmed(ex); }
     }
 }

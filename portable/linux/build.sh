@@ -23,7 +23,7 @@ Package: lunaconnect
 Version: $version
 Architecture: amd64
 Maintainer: TechNapa <technapa@users.noreply.github.com>
-Depends: python3, python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1 (>= 2.40), ffmpeg, iw, libc6, libgcc-s1, libstdc++6, zlib1g, libssl3 | libssl3t64, libicu72 | libicu74 | libicu76 | libicu78
+Depends: python3, python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1 (>= 2.40), gstreamer1.0-plugins-good, gstreamer1.0-libav, ffmpeg, iw, libc6, libgcc-s1, libstdc++6, zlib1g, libssl3 | libssl3t64, libicu72 | libicu74 | libicu76 | libicu78
 Description: LunaConnect $edition — Wi-Fi transfers from an Insta360 Luna Ultra
 EOF
 cat > "$stage/usr/share/applications/lunaconnect.desktop" <<EOF

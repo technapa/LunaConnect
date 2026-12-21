@@ -14,6 +14,8 @@ final class Desktop: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WK
     func applicationDidFinishLaunching(_ note: Notification) {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        // The Play button requests a local stream asynchronously from the core.
+        config.mediaTypesRequiringUserActionForPlayback = []
         config.userContentController.add(self, name: "luna")
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
         view = WKWebView(frame: .zero, configuration: config)

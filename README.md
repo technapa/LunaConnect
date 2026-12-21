@@ -16,14 +16,20 @@ I built this around my own workflow. If it fits yours too, I’m happy to share 
 
 — **TechNapa**
 
-**Windows x64 · macOS Apple Silicon · Linux amd64 · English and French · 1.2.0 · [MIT license](LICENSE)**
+**Windows x64 · macOS Apple Silicon · Linux amd64 · English and French · [MIT license](LICENSE)**
 
 [GitHub releases](https://github.com/technapa/LunaConnect/releases) · [Build from source](docs/BUILD.md) · Independent project, unaffiliated with Insta360
 
 | Edition | What it does |
 | --- | --- |
 | **Copy** | Copies from internal storage or the SD card and keeps the originals. I recommend starting here. |
-| **Full** | Adds Move with a mandatory second read before deletion. Moving still needs validation with disposable clips on physical hardware. |
+| **Full** | Copy, move with verification, or delete directly from the camera. Test with disposable clips first. |
+
+### Review footage before importing
+
+Starting with 1.3, each thumbnail shows the date and time the camera recorded in the filename, when valid. Click **▶** to play a clip over Wi-Fi. The player starts with the lightweight LRV when available. Choose **Original** to watch the source video if your system supports its format.
+
+In **Full**, select the shots to discard, click **Delete** and review the list by storage location. **Delete permanently** removes the listed files directly from the camera without saving a copy on your computer. This includes the uniquely matched LRV even in video-only mode. Other sidecars stay on the camera. Stopping a batch cannot restore deleted shots.
 
 ## Get started
 

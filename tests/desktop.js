@@ -27,6 +27,16 @@
      const [red,green,blue]=ctx.getImageData(20,20,1,1).data;
      // The macOS colour profile maps the blue frame to e.g. (26,34,255).
      if(blue<220||red>64||green>64)throw Error('wrong frame '+[red,green,blue]);
+     if(all('.captured')[0]?.textContent!=='2026-12-19 · 12:40:10')throw Error('camera date');
+     all('.play')[0].click();
+     const movie=()=>$('screen').querySelector('video');
+     await wait('LRV playback',()=>movie()?.videoWidth===320&&movie().currentTime>0);
+     movie().pause();movie().currentTime=6;
+     await wait('seek',()=>!movie().seeking&&Math.abs(movie().currentTime-6)<.2);
+     $('quality').value='original';$('quality').onchange();
+     await wait('original playback',()=>movie()?.videoWidth===640&&movie().currentTime>0);
+     $('player').close();
+     await wait('stop playback',()=>!movie()&&!playing);
    }
    document.querySelector('[data-filter=sd]').click();
    const select=()=>document.querySelector('.check').click();
@@ -46,10 +56,19 @@
      await wait('confirmation',()=>!!movePermit);
      $('confirm').click();
      await wait('move',()=>!busy&&items.length===3&&rows.length===4&&history.length===4);
+     const beforeMoveRefresh=items;
      $('connect').click();
-     await wait('fresh catalogue',()=>!busy&&items.length===3&&items.filter(f=>f.sd).length===2);
+     await wait('fresh catalogue',()=>!busy&&items!==beforeMoveRefresh&&items.length===3&&items.filter(f=>f.sd).length===2);
+     document.querySelector('[data-filter=sd]').click();
+     select();$('delete').click();
+     await wait('delete pair',()=>!!movePermit&&$('safety').textContent==='1 MP4 · 1 LRV');
+     $('confirm').click();
+     await wait('deletion',()=>!busy&&items.length===2&&rows.length===4&&history.length===4);
+     const beforeDeleteRefresh=items;
+     $('connect').click();
+     await wait('no remaining proxy',()=>!busy&&items!==beforeDeleteRefresh&&items.length===2&&!items.some(f=>f.name.endsWith('.lrv')));
    }else{
-     if(!$('move').hidden)throw Error('move enabled');
+     if(!$('move').hidden||!$('delete').hidden)throw Error('removal enabled');
      select();
      send('move',{ids:[...selected],folder,clipMode:'video'});
      await wait('copy-only protection',()=>$('notice').textContent.includes('copie uniquement')&&items.length===4);

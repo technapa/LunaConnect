@@ -43,6 +43,46 @@ internal sealed partial class MainWindow
             await Capture("welcome");
             await Connect();
             await Until("items.length>=2 && document.querySelectorAll('.picture img').length>=2");
+            if (File.Exists(Path.Combine(data,"camera-actions"))) {
+                await Until("all('.captured').length===4 && all('.captured')[0].textContent==='2026-12-19 · 12:40:10' && all('.play').length===3");
+                await Js("all('.play')[0].click()");
+                await Until("$('player').open && $('quality').value==='proxy' && $('screen').querySelector('video')?.videoWidth===320 && $('screen').querySelector('video').currentTime>0");
+                await Js("let testVideo=$('screen').querySelector('video');testVideo.pause();testVideo.currentTime=6");
+                await Until("testVideo.paused && !testVideo.seeking && testVideo.currentTime===6");
+                await Capture("play");
+                await Js("$('quality').value='original';$('quality').onchange()");
+                await Until("$('screen').querySelector('video')?.videoWidth===640 && $('screen').querySelector('video').currentTime>0");
+                await Js("$('player').close()");
+                await Until("playing===null && !$('screen').childElementCount && !selected.size");
+                if (player!=null) throw new Exception("playback relay not released");
+                await Js("all('.check')[0].click();all('.check')[1].click()");
+#if PRIVATE_MOVES
+                await Js("$('move').click()");
+                await Until("!!movePermit");
+                await Js("send('delete',{ids:[...selected],clipMode:prefs.clipMode,permit:movePermit})");
+                await Until("!asking && $('notice').textContent.includes('expired') && items.length===4");
+                await Js("$('delete').click()");
+                await Until("!!movePermit && document.activeElement===$('cancel') && $('deleteList').textContent.includes('Internal storage') && $('deleteList').textContent.includes('SD card') && $('safety').textContent==='2 MP4 · 2 LRV'");
+                await Js("$('cancel').click();$('language').value='fr';save()");
+                await Until("!asking && selected.size===2 && items.length===4 && all('.captured')[0].textContent==='19/12/2026 · 12:40:10'");
+                await Js("$('delete').click()");
+                await Until("!!movePermit && $('deleteList').textContent.includes('LRV_20261219_124010_001.lrv') && $('info').textContent.includes('sans copie')");
+                await Capture("delete");
+                await Js("$('confirm').click()");
+                await Until("!busy && items.length===2 && !selected.size && $('notice').textContent.includes('supprimés')");
+                await Connect();
+                await Until("!busy && items.length===2 && items.every(f=>!f.hasProxy&&!f.name.endsWith('.lrv')) && !history.length && !rows.length");
+                await Js("$('selectAll').click();$('delete').click()");
+                await Until("!!movePermit && $('deleteList').textContent.includes('.jpg') && !$('deleteList').textContent.includes('.lrv')");
+                await Js("$('confirm').click()");
+                await Until("online && !busy && !items.length && !rows.length && !history.length");
+#else
+                await Js("send('delete',{ids:[...selected],clipMode:prefs.clipMode})");
+                await Until("$('delete').hidden && $('notice').textContent.includes('Copy-only') && items.length===4");
+#endif
+                File.WriteAllText(Path.Combine(data,"ok.txt"),"Camera actions OK");
+                return;
+            }
             await Js("document.querySelector('[data-filter=sd]').click()");
             await Until("visible().length===2 && visible().every(f=>f.sd)");
             await Js("document.querySelector('.check').click()");

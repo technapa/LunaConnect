@@ -16,14 +16,20 @@ Et comme la première image ne me dit pas toujours de quoi parle la vidéo, j’
 
 — **TechNapa**
 
-**Windows x64 · macOS Apple Silicon · Linux amd64 · Français et anglais · 1.2.0 · [Licence MIT](LICENSE)**
+**Windows x64 · macOS Apple Silicon · Linux amd64 · Français et anglais · [Licence MIT](LICENSE)**
 
 [Versions sur GitHub](https://github.com/technapa/LunaConnect/releases) · [Compiler soi-même](docs/BUILD.md) · Projet indépendant d’Insta360
 
 | Édition | À choisir pour… |
 | --- | --- |
 | **Copy** | Copier depuis la mémoire interne ou la carte SD en gardant les originaux. C’est celle que je conseille pour commencer. |
-| **Full** | Copier ou déplacer avec relecture obligatoire avant suppression. Le déplacement reste à valider sur caméra réelle avec des prises remplaçables. |
+| **Full** | Copier, déplacer avec vérification ou supprimer directement de la caméra. Testez d’abord avec des prises sans importance. |
+
+### Trier les prises avant de les importer
+
+Depuis la version 1.3, chaque vignette indique la date et l’heure inscrites par la caméra dans le nom du fichier, si elles sont valides. Cliquez sur **▶** pour lire le clip en Wi-Fi. Le lecteur privilégie le LRV pour économiser la bande passante. Choisissez **Original** pour voir la vidéo source si votre système prend en charge son format.
+
+Dans **Full**, cochez les prises à écarter, cliquez sur **Supprimer** et vérifiez la liste par stockage. **Supprimer définitivement** efface les fichiers indiqués directement sur la caméra, sans copie sur l’ordinateur. Le LRV associé sans ambiguïté est inclus, même en mode vidéo seule. Les autres fichiers annexes restent sur la caméra. Arrêter un lot ne restaure pas les prises déjà supprimées.
 
 ## Premiers pas
 

@@ -1,4 +1,4 @@
-param([switch]$CopyOnly,[string]$Media='artifacts/media')
+param([switch]$CopyOnly,[string]$Media='artifacts/media',[switch]$CameraActions)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path "$PSScriptRoot\..").Path
 $variant=if($CopyOnly){'Copy'}else{'Private'}
@@ -9,6 +9,7 @@ dotnet publish "$root\src\LunaConnect.csproj" -c Release --no-restore -p:UiHarne
 if($LASTEXITCODE){throw 'UI harness'}
 $target=Join-Path $root ('artifacts\ui-'+(Get-Date -Format 'HHmmssfff'))
 New-Item -ItemType Directory -Path $target | Out-Null
+if ($CameraActions) { New-Item -ItemType File -Path "$target\camera-actions" | Out-Null }
 Write-Output $target
 $server=Start-Process -FilePath (Get-Command node.exe).Source -WorkingDirectory $root -ArgumentList "tests/camera.mjs `"$Media`"" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$target\server.log" -RedirectStandardError "$target\server.err"
 try {

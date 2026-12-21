@@ -68,6 +68,19 @@ hr{border:0;border-bottom:1px solid var(--line);margin:18px 0}
 #options .row{flex-wrap:wrap}
 #options .clipMode{width:100%}
 #info{white-space:pre-line}
+.play{right:46px;color:var(--action)!important}
+.captured{display:block;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;margin-bottom:3px}
+.captured+.clipName{color:var(--sub);font-weight:400;font-size:12px}
+#delete{margin-left:4px}
+#deleteList{max-height:18vh;flex:auto;background:var(--faint);border-radius:8px;padding:6px 10px;margin-bottom:8px;overflow-wrap:anywhere;font-size:13px;user-select:text}
+#deleteList>div{padding:3px 0}
+#deleteList>div+div{border-top:1px solid var(--line)}
+#deleteList:not([hidden])+#info,#playStatus{color:var(--danger)}
+#player{width:min(900px,90vw)}
+#playerTitle{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#screen video{display:block;width:100%;height:min(67vh,50vw);object-fit:contain;background:var(--ink)}
+.dark #screen video{background:var(--canvas)}
+#playStatus:not(:empty){padding:12px 16px}
 #summary{font-size:13px}
 .still *{transition:none!important;animation:none!important}
 @media(max-width:1000px){main{grid-template-columns:266px 1fr;gap:12px;padding:0 12px 12px}.pathBlock .row{gap:2px}.pathBlock{padding:12px 9px}#gallery{grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:10px}.segmented button{padding:0 8px}.diagram{width:174px;height:70px}.tutorial ol{margin:12px auto}.heading{padding:10px 12px}}

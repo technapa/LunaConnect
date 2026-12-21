@@ -53,7 +53,7 @@ internal sealed partial class MainWindow : Form
         timer.Tick += (_,_) => Watch();
         FormClosing += (_, e) => {
             if (moving) { e.Cancel = true; closeAfter = true; job.Cancel(); return; }
-            ready=false; timer.Stop(); previews.Cancel(); job.Cancel(); camera?.Dispose();
+            ready=false; timer.Stop(); StopPlayback(); previews.Cancel(); job.Cancel(); camera?.Dispose();
             prefs.Bounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
             if (WindowState != FormWindowState.Minimized) prefs.Maximized = WindowState == FormWindowState.Maximized;
             Save();
