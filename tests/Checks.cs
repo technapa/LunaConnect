@@ -9,6 +9,18 @@ void Check(bool ok,string name)
     if (!ok) throw new Exception(name);
     Console.WriteLine($"OK {++passed} {name}");
 }
+foreach (string bad in new[]{"","  ",".","..","../escape","a/b",@"a\b",@"C:\temp","trail."," test","x\0y","a:b",new string('x',256)})
+    Check(LocalFolder.Create(root,bad,out _)=="invalidFolder","invalid folder name");
+if (OperatingSystem.IsWindows())
+    Check(LocalFolder.Create(root,"NUL.txt",out _)=="invalidFolder","reserved device");
+Check(LocalFolder.Create(root,"Séance 01",out var child)==null && child==Path.Combine(root,"Séance 01") &&
+    Directory.Exists(child),"create local folder");
+Check(LocalFolder.Create(root,"Séance 01",out _)=="folderExists","reject existing directory");
+File.WriteAllText(Path.Combine(root,"taken"),"untouched");
+Check(LocalFolder.Create(root,"taken",out _)=="folderExists" &&
+    File.ReadAllText(Path.Combine(root,"taken"))=="untouched","preserve existing file");
+var missing=Path.Combine(root,"missing");
+Check(LocalFolder.Create(missing,"child",out _)=="folderFailed" && !Directory.Exists(missing),"no implicit parent creation");
 string path="/storage_internal/DCIM/Camera01/VID_20261219_124010_001.mp4";
 string sd="/DCIM/Camera01/VID_20261219_124010_001.mp4";
 Shot shot = new([new Media(path)]);

@@ -14,6 +14,18 @@
    await wait('parent',()=>available&&!folder.endsWith('/Défaut'));
    $('home').click();
    await wait('saved folder',()=>available&&folder.endsWith('/Défaut'));
+   const base=folder;
+   $('newFolder').click();
+   $('folderName').value='../escape';$('createFolder').click();
+   await wait('invalid folder',()=>$('folderProblem').textContent===t('invalidFolder')&&folder===base);
+   $('folderName').value='Session 01';$('createFolder').click();
+   await wait('new destination',()=>!$('folderDialog').open&&available&&folder===base+'/Session 01');
+   $('home').click();
+   await wait('unchanged default',()=>available&&folder===base&&rows.some(r=>r.dir&&r.name==='Session 01'));
+   $('newFolder').click();$('folderName').value='Session 01';$('createFolder').click();
+   await wait('duplicate folder',()=>$('folderProblem').textContent===t('folderExists')&&folder===base);
+   $('cancelFolder').click();document.querySelector('.file[data-dir]').click();
+   await wait('enter destination',()=>available&&folder===base+'/Session 01'&&!rows.length);
    $('connect').click();
    await wait('both stores',()=>!busy&&items.length===4&&items.filter(f=>f.sd).length===2);
    await wait('10% preview',()=>items.some(f=>{let p=pics.get(f.id);return f.video&&p?.duration>0&&Math.abs(p.position/p.duration-.1)<.001&&p.image.startsWith('data:image/jpeg;base64,')}));
@@ -73,6 +85,8 @@
      send('move',{ids:[...selected],folder,clipMode:'video'});
      await wait('copy-only protection',()=>$('notice').textContent.includes('copie uniquement')&&items.length===4);
    }
+   $('home').click();
+   await wait('default preserved',()=>available&&folder===base&&rows.length===1&&rows[0].dir);
    send('testResult',{result:'PASS',canMove,files:history.length,folder});
  }catch(e){send('testResult',{result:'FAIL',reason:String(e),stack:e.stack})}
 })();

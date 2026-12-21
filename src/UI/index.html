@@ -11,6 +11,7 @@
 <button data-icon="folder" id="explore" data-hint="explore"></button></div>
 <div class="pathBlock"><div id="folder"></div><div class="row"><button id="pick" class="secondary"><i data-icon="folder"></i><span data-t="choose"></span></button>
 <div class="space"></div><button id="up" data-icon="up" data-hint="up"></button><button id="home" data-icon="home" data-hint="home"></button><button id="local" data-icon="refresh" data-hint="refresh"></button></div></div>
+<button id="newFolder" class="secondary" disabled><i data-icon="folderPlus"></i><span data-t="newFolder"></span></button>
 <div id="localList" class="scroll"></div>
 </section>
 <section class="card" id="camera">
@@ -45,6 +46,16 @@
 <button id="confirm" class="danger" data-t="confirm" hidden></button><button id="stop" class="secondary" data-t="stop" hidden></button></div>
 </div></section>
 </main>
+<dialog id="folderDialog" aria-labelledby="folderTitle">
+<div class="heading"><i class="tile" data-icon="folderPlus"></i><h2 id="folderTitle" data-t="newFolder"></h2></div>
+<form class="panel" id="folderForm">
+<div id="folderParent"></div>
+<label for="folderName" data-t="folderName"></label>
+<input id="folderName" type="text" maxlength="255" autocomplete="off" spellcheck="false" autofocus aria-describedby="folderProblem">
+<div id="folderProblem" role="alert"></div>
+<div class="row"><button id="cancelFolder" type="button" class="secondary" data-t="cancel" data-close></button>
+<button id="createFolder" type="submit" class="primary" data-t="createFolder"></button></div>
+</form></dialog>
 <dialog id="languages" aria-labelledby="languageTitle"><div class="panel">
 <img width="44" height="44" alt="" src="data:image/png;base64,@LOGO@">
 <h1 id="languageTitle">LunaConnect</h1>

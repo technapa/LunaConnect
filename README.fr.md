@@ -25,6 +25,10 @@ Et comme la première image ne me dit pas toujours de quoi parle la vidéo, j’
 | **Copy** | Copier depuis la mémoire interne ou la carte SD en gardant les originaux. C’est celle que je conseille pour commencer. |
 | **Full** | Copier, déplacer avec vérification ou supprimer directement de la caméra. Testez d’abord avec des prises sans importance. |
 
+### Créer un dossier de destination
+
+Dans le volet de gauche, ouvrez le dossier parent puis cliquez sur **Nouveau dossier**. Saisissez un nom et appuyez sur **Entrée**. LunaConnect ouvre le nouveau dossier pour les prochains transferts et conserve votre dossier par défaut. Le raccourci est **Ctrl + Maj + N** sous Windows et Linux ou **⌘ + Maj + N** sur Mac.
+
 ### Trier les prises avant de les importer
 
 Depuis la version 1.3, chaque vignette indique la date et l’heure inscrites par la caméra dans le nom du fichier, si elles sont valides. Cliquez sur **▶** pour lire le clip en Wi-Fi. Le lecteur privilégie le LRV pour économiser la bande passante. Choisissez **Original** pour voir la vidéo source si votre système prend en charge son format.

@@ -25,6 +25,10 @@ I built this around my own workflow. If it fits yours too, I’m happy to share 
 | **Copy** | Copies from internal storage or the SD card and keeps the originals. I recommend starting here. |
 | **Full** | Copy, move with verification, or delete directly from the camera. Test with disposable clips first. |
 
+### Create a destination folder
+
+In the left pane, open the parent folder and click **New folder**. Type a name and press **Enter**. LunaConnect opens the new folder for your next transfers and keeps your default folder unchanged. Use **Ctrl + Shift + N** on Windows and Linux or **⌘ + Shift + N** on Mac.
+
 ### Review footage before importing
 
 Starting with 1.3, each thumbnail shows the date and time the camera recorded in the filename, when valid. Click **▶** to play a clip over Wi-Fi. The player starts with the lightweight LRV when available. Choose **Original** to watch the source video if your system supports its format.

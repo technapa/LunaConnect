@@ -2,6 +2,11 @@
 const canMove='@CANMOVE@'==='true';
 let movePermit='';
 const words={
+ newFolder:['Nouveau dossier','New folder'],folderName:['Nom du dossier','Folder name'],createFolder:['Créer','Create'],
+ invalidFolder:['Choisis un nom valide, sans chemin, sans point au début ou à la fin et sans espace aux extrémités.','Enter a valid name without a path, leading or trailing dots, or spaces at either end.'],
+ folderExists:['Ce nom est déjà utilisé. Choisis un autre nom.','This name is already in use. Choose another name.'],
+ folderChanged:['Destination modifiée ou occupée. Ferme cette fenêtre et réessaie.','Destination changed or busy. Close this dialog and try again.'],
+ folderFailed:['Création impossible. Vérifie le nom, les droits d’écriture et la disponibilité du dossier parent.','Could not create the folder. Check the name, write permissions and parent folder.'],
  networkNeeded:['Connecte le PC au Wi-Fi de ta Luna Ultra, puis réessaie.','Join your Luna Ultra Wi-Fi network and try again.'],
  expired:['Confirmation expirée ou sélection modifiée. Vérifie le lot puis recommence.','Confirmation expired or selection changed. Review the selection and try again.'],
  copyOnly:['Édition copie uniquement. Les originaux restent sur la caméra.','Copy-only edition. Originals stay on the camera.'],
@@ -34,6 +39,7 @@ const words={
  completed:['Éléments déplacés et vérifiés','Items moved and verified'],noThumb:['Aperçu indisponible','Preview unavailable'],zoom:['Agrandir l’aperçu','Enlarge preview'],at:['Aperçu à 10 %','Preview at 10%'],first:['Choisis au moins un média','Select at least one item'],folder:['Dossier','Folder'],pending:['Arrêt après l’opération en cours…','Stopping after the current operation…'],photo:['Photo','Photo']
 };
 const paths={
+ folderPlus:'M2 6q0-2 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2z M12 10v7m-3.5-3.5h7',
  play:'M7 4l13 8-13 8z',trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
  pc:'M4 4h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V6q0-2 2-2M12 18v3m-5 0h10',
  camera:'M8 6l2-3h4l2 3h4q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V8q0-2 2-2z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
@@ -86,6 +92,7 @@ function statusView(){
  $('connect').lastElementChild.textContent=t(online?'refresh':'connect');
  for(let id of ['connect','wifi','pair','pick','up','home','local','settings','commands','query','selectAll','clipMode','clipDefault'])$(id).disabled=busy||asking;
  $('up').disabled||=!$('up').dataset.parent;
+ $('newFolder').disabled=busy||asking||!available;
  all('#storage button,.check,.file[data-dir],.play').forEach(e=>e.disabled=busy||asking);
 }
 const observer=new IntersectionObserver(entries=>{
@@ -247,7 +254,9 @@ chrome.webview.addEventListener('message',({data:{type,value:v}})=>{
   case 'playback':loadVideo(v);break;
   case 'prefs':prefs=v;for(let key of ['theme','accent','language'])$(key).value=v[key];for(let key of ['strict','still'])$(key).checked=v[key];translate();if(!v.languageChosen)$('languages').showModal();break;
   case 'folder':folder=v.folder;set('folder',folder);set('standard',v.standard);$('up').dataset.parent=v.parent||'';available=false;localError=false;for(let r of rows)forget(r.id);rows=[];renderLocal();statusView();summary();break;
-  case 'local':rows=v;available=true;localError=false;renderLocal();summary();break;
+  case 'local':rows=v;available=true;localError=false;renderLocal();statusView();summary();break;
+  case 'folderCreated':lockFolderForm(false);$('folderDialog').close();break;
+  case 'folderError':lockFolderForm(false);set('folderProblem',t(v));$('folderName').focus();$('folderName').select();break;
   case 'localError':localError=true;available=false;renderLocal();summary();break;
   case 'scanning':busy=true;announce('');statusView();break;
   case 'offline':$('player').close();movePermit='';online=false;asking=false;selected.clear();items=[];pics.clear();cacheBytes=0;clearPending();statusView();render();break;
@@ -273,6 +282,23 @@ chrome.webview.addEventListener('message',({data:{type,value:v}})=>{
  }
 });
 for(let e of all('[data-icon]'))e.innerHTML=icon(e.dataset.icon);
+function lockFolderForm(locked){
+ for(const id of ['createFolder','cancelFolder','folderName'])$(id).disabled=locked;
+}
+$('newFolder').onclick=()=>{
+ set('folderParent',folder);set('folderProblem','');$('folderName').value='';
+ $('folderDialog').showModal();$('folderName').focus();
+};
+$('folderName').oninput=()=>set('folderProblem','');
+$('folderDialog').oncancel=e=>{if($('createFolder').disabled)e.preventDefault()};
+$('folderForm').onsubmit=e=>{
+ e.preventDefault();
+ if($('createFolder').disabled)return;
+ const name=$('folderName').value;
+ if(!name.trim()){set('folderProblem',t('invalidFolder'));$('folderName').focus();return}
+ lockFolderForm(true);
+ send('createFolder',{folder:$('folderParent').textContent,name});
+};
 for(let id of ['pick','up','home','local','explore','wifi','connect','default'])$(id).onclick=()=>send(id);
 $('pair').onclick=()=>send('wifi');$('settings').onclick=()=>$('options').showModal();
 $('selectAll').onclick=()=>{let list=visible(),on=list.every(f=>selected.has(f.id));for(let f of list)on?selected.delete(f.id):selected.add(f.id);summary()};
@@ -291,7 +317,7 @@ $('stop').onclick=()=>{$('stop').disabled=true;set('safety',t('pending'));send('
 for(let b of all('[data-close]'))b.onclick=()=>b.closest('dialog').close();
 $('commands').onclick=()=>{
  let panel=$('palette').querySelector('.panel');panel.replaceChildren();
- for(let [key,id] of [['wifi','wifi'],[online?'refresh':'connect','connect'],['choose','pick'],['home','home'],['selectAll','selectAll'],['copy','copy'],['move','move'],['delete','delete'],['settings','settings']]){
+ for(let [key,id] of [['wifi','wifi'],[online?'refresh':'connect','connect'],['choose','pick'],['newFolder','newFolder'],['home','home'],['selectAll','selectAll'],['copy','copy'],['move','move'],['delete','delete'],['settings','settings']]){
   if(!canMove&&['move','delete'].includes(id))continue;
   if(!online&&['selectAll','copy','move','delete'].includes(id))continue;
   let b=el('button','',t(key));b.disabled=$(id).disabled;b.onclick=()=>{$('palette').close();$(id).click()};panel.append(b)
@@ -302,6 +328,7 @@ document.addEventListener('keydown',e=>{
  if(document.querySelector('dialog[open]'))return;
  if(e.key==='Escape'&&asking)ask(false);
  if(busy||asking)return;
+ if(e.ctrlKey&&e.shiftKey&&e.key.toLowerCase()==='n'){e.preventDefault();$('newFolder').click()}
  if(e.ctrlKey&&e.key==='k')$('commands').click();
  if(e.ctrlKey&&e.key==='f')$('query').focus();
  if(e.key==='F5')$('connect').click();

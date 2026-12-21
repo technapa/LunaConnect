@@ -40,6 +40,20 @@ internal sealed partial class MainWindow
             if (saved?.Folder != custom || folder != initial || !saved.LanguageChosen || saved.Language!="en") throw new Exception("default folder");
             await Js("$('home').click()");
             await Until("available && folder.endsWith('Défaut')");
+            await Js("$('newFolder').click();$('folderName').value='../outside';$('createFolder').click()");
+            await Until("$('folderDialog').open && $('folderProblem').textContent===t('invalidFolder')");
+            await Js("$('folderName').value='Séance 01';$('folderName').oninput()");
+            await Capture("new-folder");
+            await Js("$('createFolder').click()");
+            await Until("available && !$('folderDialog').open && folder.endsWith('Séance 01')");
+            if(folder!=Path.Combine(custom,"Séance 01") || !Directory.Exists(folder) || prefs.Folder!=custom)
+                throw new Exception("new folder");
+            await Js("$('home').click()");
+            await Until("available && rows.length===1 && rows[0].dir && rows[0].name==='Séance 01'");
+            await Js("$('newFolder').click();$('folderName').value='Séance 01';$('createFolder').click()");
+            await Until("$('folderProblem').textContent===t('folderExists') && folder.endsWith('Défaut')");
+            await Js("$('cancelFolder').click();document.querySelector('.file[data-dir]').click()");
+            await Until("available && folder.endsWith('Séance 01') && !rows.length");
             await Capture("welcome");
             await Connect();
             await Until("items.length>=2 && document.querySelectorAll('.picture img').length>=2");

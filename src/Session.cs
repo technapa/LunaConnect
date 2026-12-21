@@ -132,7 +132,7 @@ internal sealed partial class MainWindow
         Send("folder",new {folder, standard=prefs.Folder, parent});
         try {
             var files = await Task.Run(()=> new DirectoryInfo(dir).EnumerateFileSystemInfos()
-                .Where(f=>(f.Attributes & (FileAttributes.Hidden | FileAttributes.System))==0 && !f.Name.EndsWith(".part"))
+                .Where(f=>(f.Attributes & (FileAttributes.Hidden | FileAttributes.System))==0 && (f is DirectoryInfo || !f.Name.EndsWith(".part")))
                 .OrderBy(f=>f is DirectoryInfo?0:1).ThenByDescending(f=>f.LastWriteTimeUtc)
                 .Select(f=>(entry:f, bytes:(f as FileInfo)?.Length)).ToArray());
             if (version != localVersion) return;
@@ -150,6 +150,27 @@ internal sealed partial class MainWindow
         folder = path;
         if (standard) { prefs.Folder=folder; Save(); }
         await Local();
+    }
+
+    bool creatingFolder;
+    async Task CreateFolder(string expected, string name)
+    {
+        if (busy || expected != folder) { Send("folderError","folderChanged"); return; }
+        creatingFolder = true;
+        try {
+            var result = await Task.Run(() => {
+                var error = LocalFolder.Create(expected,name,out var created);
+                return (error,created);
+            });
+            if (!ready) return;
+            if (result.error != null) { Send("folderError",result.error); return; }
+            await SetFolder(result.created!,false);
+            Send("folderCreated");
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) {
+            Send("folderError","folderFailed");
+        }
+        finally { creatingFolder = false; }
     }
 
     async Task Thumbnail(string id)
@@ -283,6 +304,12 @@ internal sealed partial class MainWindow
             }
             if (!ready) return;
             if (action=="stop") { job.Cancel(); return; }
+            if (creatingFolder && action!="thumb") return;
+            if (action=="createFolder") {
+                permit.Clear();
+                await CreateFolder(Read("folder"),Read("name"));
+                return;
+            }
             if (busy) return;
             if (action is not ("move" or "delete" or "thumb")) permit.Clear();
             switch(action)
@@ -368,6 +395,6 @@ internal sealed partial class MainWindow
             return;
         }
         if (current == null) attempted = false;
-        if (current != null && !attempted && !busy && camera == null) _ = Connect();
+        if (current != null && !attempted && !busy && !creatingFolder && camera == null) _ = Connect();
     }
 }

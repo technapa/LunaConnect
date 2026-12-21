@@ -22,6 +22,12 @@ main{display:grid;grid-template-columns:clamp(305px,29%,425px) 1fr;height:calc(1
 .tile{width:32px;height:32px;justify-content:center;border-radius:8px;background:var(--tile);color:var(--sub)}
 .expand,.space{flex:1;min-width:0}small,.meta,p{display:block;color:var(--sub);font-size:12px}#status.online{color:var(--success)}
 .pathBlock{padding:14px 14px 12px;border-bottom:1px solid var(--line)}
+#newFolder{margin:10px 12px 4px;flex-shrink:0;color:var(--action);background:var(--soft)}
+#newFolder:hover:enabled{background:color-mix(in srgb,var(--accent) 20%,var(--card))}
+#folderParent{font-size:13px;color:var(--sub);overflow-wrap:anywhere;max-height:90px;overflow:auto;user-select:text;margin-bottom:16px}
+#folderName{width:100%;margin:6px 0;padding:9px 10px;border:1px solid var(--edge);border-radius:8px;background:var(--faint);user-select:text}
+#folderProblem{color:var(--danger);font-size:13px}
+#folderForm .row{justify-content:flex-end;margin-top:16px}
 #folder,#standard{font-size:13px;overflow-wrap:anywhere;user-select:text;margin:0 0 12px;max-height:70px;overflow:auto}
 .scroll{overflow:auto;min-height:0;flex:1;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
 #localList{padding:6px 8px}.file{gap:10px;padding:8px;min-height:48px;width:100%;height:auto;justify-content:start;text-align:left;font-size:13px;white-space:normal}
