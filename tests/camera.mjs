@@ -5,6 +5,16 @@ import fs from 'node:fs'
 import path from 'node:path'
 const root=process.argv[2]
 const files=new Map()
+// Give the synthetic clips the same recording reference as a Luna segment.
+// Append a legal MP4 free box in memory only, without modifying fixture files.
+function fixture(key,file){
+ const bytes=fs.readFileSync(file)
+ if(!/\.(mp4|lrv)$/i.test(key))return bytes
+ const first=Buffer.from(key.replace('/LRV_','/VID_').replace(/\.lrv$/i,'.mp4'))
+ const data=Buffer.concat([Buffer.from([210,1,first.length+8,8,0,16,key.endsWith('.lrv')?1:0,26,first.length]),first,Buffer.from([32,0]),Buffer.from('8db42d694ccc418790edff439fe026bf')])
+ const header=Buffer.alloc(8);header.writeUInt32BE(data.length+8);header.write('free',4)
+ return Buffer.concat([bytes,header,data])
+}
 for(const [dir,base] of [['internal','/storage_internal/DCIM/Camera01/'],['sd','/DCIM/Camera01/']])
  for(const name of fs.readdirSync(path.join(root,dir))) files.set(base+name,path.join(root,dir,name))
 let clients=0
@@ -55,11 +65,12 @@ net.createServer(socket=>{
  })
 }).listen(6666,'127.0.0.1')
 http.createServer((req,res)=>{
- const file=files.get(decodeURI(req.url))
+ const key=decodeURI(req.url), file=files.get(key)
  if(!clients||!file){res.writeHead(clients?404:403);return res.end()}
- const size=fs.statSync(file).size, match=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range||'')
+ const bytes=fixture(key,file)
+ const size=bytes.length, match=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range||'')
  const start=+(match?.[1]||0),end=match?.[2]?+match[2]:size-1
  if(start>=size){res.writeHead(416);return res.end()}
  res.writeHead(match?206:200,{'Content-Length':end-start+1,'Accept-Ranges':'bytes','Content-Type':file.endsWith('.jpg')?'image/jpeg':'video/mp4',ETag:'"demo"',...(match?{'Content-Range':'bytes '+start+'-'+end+'/'+size}:{})})
- fs.createReadStream(file,{start,end}).pipe(res)
+ res.end(bytes.subarray(start,end+1))
 }).listen(18080,'127.0.0.1',()=>console.log('ready'))

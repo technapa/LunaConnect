@@ -9,6 +9,8 @@ internal sealed record Link(string Adapter, IPAddress Local, string Profile, str
 
 internal sealed partial class MainWindow
 {
+    static bool? MatchNetwork(Link expected, Link? current) => expected == current;
+
     static string ReadTool(string file, params string[] args)
     {
         using var p = new Process { StartInfo = new(file) {

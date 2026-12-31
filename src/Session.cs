@@ -28,6 +28,7 @@ internal sealed partial class MainWindow
     readonly bool test = false;
     string folder = "";
     Camera? camera;
+    readonly PendingDownload pending = new();
     PreviewRelay? player;
     bool busy, moving, closeAfter, ready, attempted;
     CancellationTokenSource job = new(), previews = new();
@@ -107,7 +108,7 @@ internal sealed partial class MainWindow
             if (network != null && previous != network && !await Approve(network)) return;
             approved = network;
             var current = new Camera(test, local:test ? IPAddress.Loopback : network?.Local,
-                valid:network == null ? null : () => network == CurrentNetwork());
+                valid:network == null ? null : () => MatchNetwork(network,CurrentNetwork()));
             camera=current;
             await current.Connect(job.Token);
             var result = await current.Read(job.Token);
@@ -115,6 +116,8 @@ internal sealed partial class MainWindow
             current.RequireNetwork();
             foreach (var shot in result) shots.Add(Guid.NewGuid().ToString("N"),shot);
             Send("shots", shots.Select(p=>Describe(p.Key,p.Value)));
+            if (pending.Name is { } name && result.Any(s=>s.Files.Any(f=>pending.Matches(f,folder))))
+                Send("resumeReady",name);
         }
         catch (Exception ex) { Disconnect(); Send("error",job.IsCancellationRequested ? "stopped" :
             ex is InvalidDataException or CameraRefusal ? "indexError" : "connectError"); }
@@ -216,13 +219,31 @@ internal sealed partial class MainWindow
         bool deleting = action == TransferAction.Delete;
         Send("moving",new { count=ids.Length,copy,deleting });
         int done = 0;
+        int confirmed = 0;
         string? error = null;
         string current = "";
+        Shot? activeShot = null;
+        var source = camera;
+        var started = Environment.TickCount64;
+        bool? streaming = null, awake = null;
+        long lastMedia = 0;
+        string phase = "starting";
+        int probesBefore = source.MissedProbes;
+        bool CanResume() => !deleting && activeShot != null && activeShot.ForTransfer(mode).Any(f=>pending.Matches(f,folder));
         try {
-            var source = camera;
-            source.RequireNetwork();
+            source.Transferring = !deleting;
+            await source.WaitForNetwork(job.Token);
+#if WINDOWS
+            using var activity = !test && !deleting && approved != null ? new TransferActivity(approved.Adapter) : null;
+            streaming = activity?.StreamingEnabled;
+            awake = activity?.SleepBlocked;
+#endif
             var progress = new Progress<ProgressInfo>(p=> { if (moving) Send("progress",p); });
-            var transfer = new Transfer(source, ((IProgress<ProgressInfo>)progress).Report);
+            var transfer = new Transfer(source, p => {
+                phase = p.Phase;
+                if (p.Done > 0 && p.Phase is "receiving" or "reread") lastMedia = Environment.TickCount64;
+                ((IProgress<ProgressInfo>)progress).Report(p);
+            }, pending);
 #if PRIVATE_MOVES
             if (deleting) {
                 // A card change or a new pairing must never extend the confirmed list.
@@ -235,16 +256,18 @@ internal sealed partial class MainWindow
                 }
             }
 #endif
+            Dictionary<Shot,string[]>? batch = null;
+            if (!copy) {
+                var selection=ids.Select(id=>shots[id]).ToArray();
+                batch=await Task.Run(()=>transfer.Batch(selection,expectedFolder,true,action,mode,job.Token,
+                    shot=>{activeShot=shot; current=shot.Main.Name;}, _=>confirmed++));
+            }
             foreach (var id in ids) {
                 var shot = shots[id];
+                activeShot = shot;
                 current=shot.Main.Name;
-                job.Token.ThrowIfCancellationRequested();
-                string[] targets = [];
-#if PRIVATE_MOVES
-                if (deleting) await transfer.Discard(shot,job.Token);
-                else
-#endif
-                    targets = await Task.Run(()=>transfer.Run(shot,folder,prefs.Strict || !copy,action,mode,job.Token));
+                string[] targets = batch!=null ? batch[shot] :
+                    await Task.Run(()=>transfer.Run(shot,expectedFolder,prefs.Strict,action,mode,job.Token));
                 done++;
                 object? remaining = null;
                 if (!copy) {
@@ -272,14 +295,43 @@ internal sealed partial class MainWindow
                     }
                 }
                 Send("transferred",new {id,done,copy,remaining,names=targets.Select(Path.GetFileName)});
-                if (error!=null) break;
+                if (error!=null && copy) break;
             }
         }
+        catch (IncompleteRecording ex) { current=ex.First; error=deleting?"partialDelete":"partialMove"; }
+        catch (Exception ex) when (ex is UnsafeRecording or DeleteNotSent { InnerException: UnsafeRecording }) {
+            error=confirmed>0?"refreshNeeded":deleting?"unsafeDelete":"unsafeMove";
+        }
+        catch (DeleteNotSent ex) when (ex.InnerException is ControlUnavailable) {
+            error=deleting?"deleteUnavailable":"controlUnavailable";
+        }
         catch (DeleteUnconfirmed) { error=deleting?"deleteUncertain":"uncertain"; Disconnect(); }
-        catch (Exception) when (camera == null || !camera.Alive) { error="lost"; Disconnect(); }
+        catch (Exception) when (camera == null || !camera.Alive) { error=CanResume()?"resumeLost":"lost"; Disconnect(); }
+        catch (Exception ex) when (ex is ReadInterrupted or DeleteNotSent { InnerException: ReadInterrupted }) {
+            error=CanResume()?"resumeLost":"interrupted";
+        }
+        catch (Exception ex) when (ex is MediaMissing or DeleteNotSent { InnerException: MediaMissing }) { error="mediaMissing"; }
         catch (Exception ex) { error=job.IsCancellationRequested?"stopped":deleting?"deleteFailed":
             ex is InvalidDataException?"mismatch":ex is UnauthorizedAccessException or DirectoryNotFoundException?"writeError":"failed"; }
         finally {
+            source.Transferring = false;
+            if (confirmed>done) {
+                // A later recording failed. Do not leave already removed clips actionable.
+                done=confirmed;
+                Disconnect();
+            }
+            if (!test && error!=null && error!="stopped") {
+                // One local diagnostic only. Never record paths, names, profiles or exception messages.
+                try {
+                    File.WriteAllText(Path.Combine(data,"last-transfer-error.json"),JsonSerializer.Serialize(new {
+                        utc = DateTimeOffset.UtcNow, elapsedMs = Environment.TickCount64-started,
+                        error, copy, deleting, selected=ids.Length, confirmed, streaming, awake, source.NetworkFailure, source.LinkFailure,
+                        phase, missedProbes = source.MissedProbes - probesBefore,
+                        lastMediaProgressMsAgo = lastMedia == 0 ? -1 : Environment.TickCount64-lastMedia,
+                        lastHelloMsAgo = source.HelloAge, lastReplyMsAgo = source.ReplyAge
+                    },Json));
+                } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
             busy=moving=false;
             Send("finished",new {done,error,current,copy,deleting});
             if (closeAfter) Close(); else if (!deleting) await Local();
@@ -385,11 +437,11 @@ internal sealed partial class MainWindow
     {
         if (!ready || test || !prefs.LanguageChosen) return;
         var current = CurrentNetwork();
-        if (approved != null && (current != approved || camera is {Alive:false}))
+        if (approved != null && (camera == null || !camera.KeepSession(MatchNetwork(approved,current),moving)))
         {
             bool transferring = moving;
-            job.Cancel();
             Disconnect();
+            job.Cancel();
             if (!transferring) Send("error","lost");
             attempted = false;
             return;

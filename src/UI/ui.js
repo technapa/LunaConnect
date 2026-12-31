@@ -2,6 +2,18 @@
 const canMove='@CANMOVE@'==='true';
 let movePermit='';
 const words={
+ checkingGroups:['Vérification des segments liés sur la caméra','Checking linked segments on the camera'],
+ partialMove:['Copies vérifiées. Aucune suppression. Il manque le segment indiqué. Sélectionne toutes les parties pour déplacer cet enregistrement.','Copies verified. Nothing deleted. The indicated segment is missing. Select every part to move this recording.'],
+ partialDelete:['Aucune suppression. Sélectionne toutes les parties de cet enregistrement.','Nothing deleted. Select every part of this recording.'],
+ unsafeMove:['Copies vérifiées. Aucune suppression. Impossible de confirmer les segments liés sur la caméra.','Copies verified. Nothing deleted. Could not confirm linked segments on the camera.'],
+ unsafeDelete:['Aucune suppression. Impossible de confirmer les segments liés sur la caméra.','Nothing deleted. Could not confirm linked segments on the camera.'],
+ controlUnavailable:['Copie vérifiée sur l’ordinateur. La caméra ne répond plus aux commandes. Ce clip reste sur la caméra.','Copy verified on your computer. The camera stopped responding to commands. This clip remains on the camera.'],
+ deleteUnavailable:['La caméra ne répond plus aux commandes. Aucune demande de suppression envoyée pour ce clip.','Camera controls timed out. No delete request was sent for this clip.'],
+ resumeReady:['Pour reprendre, sélectionne ce clip et relance le transfert dans ce dossier.','To resume, select this clip and retry in this folder.'],
+ mediaMissing:['Fichier ou LRV introuvable sur la caméra. Actualise la liste avant de réessayer.','File or LRV missing on the camera. Refresh the list before retrying.'],
+ retrying:['Lecture interrompue, nouvel essai…','Read interrupted, retrying…'],
+ resumeLost:['Transfert en pause. Garde LunaConnect ouvert, reconnecte la caméra et relance le transfert vers le même dossier.','Transfer paused. Keep LunaConnect open, reconnect the camera and retry in the same folder.'],
+ interrupted:['Lecture interrompue. Vérifie le Wi-Fi et réessaie.','Read interrupted. Check Wi-Fi and try again.'],
  newFolder:['Nouveau dossier','New folder'],folderName:['Nom du dossier','Folder name'],createFolder:['Créer','Create'],
  invalidFolder:['Choisis un nom valide, sans chemin, sans point au début ou à la fin et sans espace aux extrémités.','Enter a valid name without a path, leading or trailing dots, or spaces at either end.'],
  folderExists:['Ce nom est déjà utilisé. Choisis un autre nom.','This name is already in use. Choose another name.'],
@@ -29,7 +41,7 @@ const words={
  wifi:['Réseaux Wi-Fi de Windows','Windows Wi-Fi networks'],connect:['Se connecter','Connect'],offline:['Hors connexion','Disconnected'],online:['Connectée en Wi-Fi','Connected via Wi-Fi'],scanning:['Lecture des stockages…','Reading storage…'],
  pairTitle:['Connecter ta Luna Ultra','Connect your Luna Ultra'],step1:['Sur la caméra, ouvre Réglages → Paramètres Wi-Fi et active le Wi-Fi.','On the camera, open Settings → Wi-Fi Settings and turn Wi-Fi on.'],step2:['Dans Windows, choisis le réseau de la Luna et saisis le mot de passe affiché sur la caméra.','In Windows, select the Luna network and enter the password shown on the camera.'],step3:['Vérifie le nom du réseau et confirme la connexion. Si besoin, clique sur « Se connecter ».','Check the network name and confirm. If needed, click Connect.'],
  internal:['Mémoire interne','Internal storage'],sd:['Carte SD','SD card'],all:['Tout','All'],selectAll:['Tout sélectionner','Select all'],clear:['Tout désélectionner','Deselect all'],empty:['Aucun média dans cette vue.','No media in this view.'],nothing:['Ce dossier est vide.','This folder is empty.'],localError:['Dossier inaccessible. Choisis une autre destination.','Folder unavailable. Choose another destination.'],
- move:['Déplacer vers le PC','Move to PC'],confirm:['Confirmer le déplacement','Confirm move'],stop:['Arrêter','Stop'],cancel:['Annuler','Cancel'],selection:['Sélection','Selected'],safety:['Vérification SHA-256 sur le PC','SHA-256 verification on PC'],double:['SHA-256 et relecture intégrale de la caméra','SHA-256 and full camera reread'],question:['Après vérification, les fichiers indiqués ci-dessous seront supprimés définitivement de la caméra.','After verification, the files listed below will be permanently deleted from the camera.'],files:['Fichiers','Files'],target:['Vers','To'],
+ move:['Déplacer vers le PC','Move to PC'],confirm:['Confirmer le déplacement','Confirm move'],stop:['Arrêter','Stop'],cancel:['Annuler','Cancel'],selection:['Sélection','Selected'],safety:['Vérification SHA-256 sur le PC','SHA-256 verification on PC'],double:['SHA-256 et relecture intégrale de la caméra','SHA-256 and full camera reread'],question:['Le lot entier sera vérifié avant suppression définitive sur la caméra. Sélectionne toutes les parties des vidéos découpées.','The entire batch will be verified before permanent deletion from the camera. Select all parts of split videos.'],files:['Fichiers','Files'],target:['Vers','To'],
  default:['Dossier par défaut du PC','Default PC folder'],defaultPick:['Choisir le dossier par défaut…','Choose default folder…'],verification:['Vérification du transfert','Transfer verification'],strict:['Relire aussi l’original sur la caméra','Also reread the original on the camera'],strictHelp:canMove?['Cette option ajoute une seconde lecture Wi-Fi aux copies. Elle est systématique pour les déplacements.','This adds a second Wi-Fi read for copies. Moves always include this check.']:['Cette option ajoute une seconde lecture complète en Wi-Fi.','This adds a second full read over Wi-Fi.'],
  appearance:['Apparence','Appearance'],light:['Clair','Light'],dark:['Sombre','Dark'],system:['Système','System'],still:['Désactiver les animations','Disable animations'],accent:['Couleur d’accent','Accent color'],
  connectError:['Caméra inaccessible. Vérifie le réseau Wi-Fi de la Luna et ferme la connexion avec le téléphone.','Camera unreachable. Check the Luna Wi-Fi connection and disconnect the phone.'],indexError:['La caméra ne fournit pas de liste exploitable. Actualise la connexion.','Could not read the camera index. Refresh the connection.'],
@@ -213,7 +225,7 @@ function summary(){
  let list=visible(),chosen=items.filter(f=>selected.has(f.id));set('selectAll',t(list.length&&list.every(f=>selected.has(f.id))?'clear':'selectAll'));
  let names=chosen.flatMap(asking&&deleting?f=>f.deletion:planned);
  show('delete',canMove&&!moving&&!asking);$('delete').disabled=busy||!chosen.length;
- show('deleteList',asking&&deleting);
+ show('deleteList',asking);
  set('confirm',t(deleting?'confirmDelete':'confirm'));
  $('copy').disabled=$('move').disabled=busy||!available||!names.length;
  $('confirm').disabled=!movePermit;
@@ -234,10 +246,11 @@ function ask(flag,remove=false){
  if(!canMove)return;
  asking=flag;deleting=flag&&remove;movePermit='';
  $('deleteList').replaceChildren();
- if(deleting){
+ if(asking){
   for(const id of selected){
    const f=items.find(item=>item.id===id);
-   const row=el('div');row.append(el('small','',t(f.sd?'sd':'internal')),document.createTextNode(f.deletion.join(' + ')));
+   const names=deleting?f.deletion:[...planned(f),...(prefs.clipMode==='video'&&f.discardLrv?[f.discardLrv]:[])];
+   const row=el('div');row.append(el('small','',t(f.sd?'sd':'internal')),document.createTextNode(names.join(' + ')));
    $('deleteList').append(row);
   }
   $('deleteList').scrollTop=0;
@@ -259,6 +272,7 @@ chrome.webview.addEventListener('message',({data:{type,value:v}})=>{
   case 'folderError':lockFolderForm(false);set('folderProblem',t(v));$('folderName').focus();$('folderName').select();break;
   case 'localError':localError=true;available=false;renderLocal();summary();break;
   case 'scanning':busy=true;announce('');statusView();break;
+  case 'resumeReady':announce(v+' · '+t('resumeReady'));break;
   case 'offline':$('player').close();movePermit='';online=false;asking=false;selected.clear();items=[];pics.clear();cacheBytes=0;clearPending();statusView();render();break;
   case 'shots':items=v;online=true;filter='all';$('query').value='';selected.clear();statusView();break;
   case 'idle':busy=false;statusView();render();break;

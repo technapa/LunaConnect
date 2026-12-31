@@ -25,6 +25,8 @@ I built this around my own workflow. If it fits yours too, I’m happy to share 
 | **Copy** | Copies from internal storage or the SD card and keeps the originals. I recommend starting here. |
 | **Full** | Copy, move with verification, or delete directly from the camera. Test with disposable clips first. |
 
+> **If you use Full, update to 1.4.4 before moving footage.** Earlier versions could request deletion of one segment before copying the rest of the recording. For irreplaceable footage, use **Copy** and keep an independent backup.
+
 ### Create a destination folder
 
 In the left pane, open the parent folder and click **New folder**. Type a name and press **Enter**. LunaConnect opens the new folder for your next transfers and keeps your default folder unchanged. Use **Ctrl + Shift + N** on Windows and Linux or **⌘ + Shift + N** on Mac.
@@ -86,9 +88,19 @@ Select **All clip files** for other recognized companions such as matching subti
 
 ## What verification covers
 
-LunaConnect writes each file to a temporary location in your chosen folder, flushes it to disk, then reads back the saved file and compares its size and SHA-256 hash with the incoming data. Name collisions get a numbered suffix. To add a second full read over Wi-Fi to copies, enable **Settings → Transfer verification → Also reread the original on the camera**.
+LunaConnect writes each file to a temporary location in your chosen folder, flushes it to disk, then reads back the saved file and compares its size and SHA-256 hash with the incoming data. It reuses an existing file with the same name or a numbered suffix only after comparing full hashes. Different content gets a separate name without overwriting anything. To add a second full read over Wi-Fi to copies, enable **Settings → Transfer verification → Also reread the original on the camera**.
 
-Full always reads the source twice for moves, even when this option is off. A move requests deletion only after the selected files for that clip pass verification. **If deletion is unconfirmed, stop and inspect both locations.** The app won’t repeat the delete request automatically. Stopping a batch cannot undo an earlier move.
+**During transfers**, LunaConnect keeps sending a heartbeat. If the camera is still sending video but is slow to answer control requests, copying and verification continue. After a control probe times out, LunaConnect requires a fresh reply and rechecks the files before deleting anything. If the camera remains silent, the move stops. The clip and its LRV stay on the camera and the verified copy stays in your chosen folder.
+
+On Windows, LunaConnect requests that the system stay awake and the Wi-Fi driver use media streaming mode where supported. Both requests end when the batch finishes, stops or fails. The display can still turn off normally.
+
+**If Wi-Fi drops**, LunaConnect retries interrupted reads up to three times while the session is valid. If the camera ignores a resume request, the read restarts from the beginning. If the session ends, keep LunaConnect open, reconnect the camera, verify its network and retry the clip in the same folder. The app can retain one interrupted download until you close it. Resumed copies require a full reread of the source. After reconnecting, you must confirm any move again.
+
+Full copies and verifies **the entire batch** before the first deletion. Moves always read each source twice. If a copy fails or is cancelled, the originals stay on the camera.
+
+**Split recordings.** The Luna can link several MP4 files to one recording. Select every part to move or delete it. If a part is missing from the selection or the recording metadata cannot be verified, LunaConnect blocks deletion and keeps verified copies. Use **Copy** to import just one part. A separately confirmed direct deletion does not create a copy.
+
+LunaConnect checks the catalogue again before each video deletion. **If deletion is unconfirmed, stop and inspect both locations.** The app won’t repeat the delete request automatically. Stopping cleanup cannot undo a previous deletion.
 
 | [Connect over Wi-Fi](docs/images/welcome.png) | [Choose how to verify](docs/images/settings.png) |
 | --- | --- |

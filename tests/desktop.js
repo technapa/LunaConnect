@@ -55,7 +55,7 @@
    select();$('copy').click();
    await wait('copy MP4',()=>!busy&&rows.length===1&&history.length===1&&items.length===4);
    $('clipMode').value='lrv';$('clipMode').onchange();select();$('copy').click();
-   await wait('copy LRV',()=>!busy&&rows.length===3&&history.length===3&&history[2].endsWith('.lrv'));
+   await wait('copy LRV',()=>!busy&&rows.length===2&&history.length===3&&history[0]===history[1]&&history[2].endsWith('.lrv'));
    $('language').value='fr';$('theme').value='dark';$('clipMode').value='video';$('clipMode').onchange();
    await wait('French',()=>document.documentElement.lang==='fr'&&$('copy').textContent==='Copier');
    if(canMove){
@@ -67,7 +67,7 @@
      $('move').click();
      await wait('confirmation',()=>!!movePermit);
      $('confirm').click();
-     await wait('move',()=>!busy&&items.length===3&&rows.length===4&&history.length===4);
+     await wait('move',()=>!busy&&items.length===3&&rows.length===3&&history.length===4);
      const beforeMoveRefresh=items;
      $('connect').click();
      await wait('fresh catalogue',()=>!busy&&items!==beforeMoveRefresh&&items.length===3&&items.filter(f=>f.sd).length===2);
@@ -75,7 +75,7 @@
      select();$('delete').click();
      await wait('delete pair',()=>!!movePermit&&$('safety').textContent==='1 MP4 · 1 LRV');
      $('confirm').click();
-     await wait('deletion',()=>!busy&&items.length===2&&rows.length===4&&history.length===4);
+     await wait('deletion',()=>!busy&&items.length===2&&rows.length===3&&history.length===4);
      const beforeDeleteRefresh=items;
      $('connect').click();
      await wait('no remaining proxy',()=>!busy&&items!==beforeDeleteRefresh&&items.length===2&&!items.some(f=>f.name.endsWith('.lrv')));

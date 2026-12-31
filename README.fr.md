@@ -25,6 +25,8 @@ Et comme la première image ne me dit pas toujours de quoi parle la vidéo, j’
 | **Copy** | Copier depuis la mémoire interne ou la carte SD en gardant les originaux. C’est celle que je conseille pour commencer. |
 | **Full** | Copier, déplacer avec vérification ou supprimer directement de la caméra. Testez d’abord avec des prises sans importance. |
 
+> **Si vous utilisez Full, passez à la version 1.4.4 avant de déplacer une vidéo.** Les versions précédentes pouvaient demander l’effacement d’une partie de la prise avant d’avoir copié les autres. Pour les images irremplaçables, utilisez **Copy** et gardez une sauvegarde indépendante.
+
 ### Créer un dossier de destination
 
 Dans le volet de gauche, ouvrez le dossier parent puis cliquez sur **Nouveau dossier**. Saisissez un nom et appuyez sur **Entrée**. LunaConnect ouvre le nouveau dossier pour les prochains transferts et conserve votre dossier par défaut. Le raccourci est **Ctrl + Maj + N** sous Windows et Linux ou **⌘ + Maj + N** sur Mac.
@@ -86,9 +88,19 @@ Pour récupérer aussi les autres fichiers reconnus, par exemple les sous-titres
 
 ## Comment la copie est-elle vérifiée ?
 
-LunaConnect enregistre chaque fichier sous un nom temporaire dans le dossier choisi. Une fois les données écrites sur le disque, il relit la copie et compare sa taille et son empreinte SHA-256 à celles du flux reçu. Un suffixe numérique protège les fichiers de même nom. Pour ajouter une deuxième lecture complète en Wi-Fi aux copies, activez **Paramètres → Vérification du transfert → Relire aussi l’original sur la caméra**.
+LunaConnect enregistre chaque fichier sous un nom temporaire dans le dossier choisi. Une fois les données écrites sur le disque, il relit la copie et compare sa taille et son empreinte SHA-256 à celles du flux reçu. Si une copie du même nom, éventuellement numérotée, existe déjà, LunaConnect ne la réutilise qu’après comparaison des empreintes complètes. Un contenu différent reçoit un autre nom, sans écrasement. Pour ajouter une deuxième lecture complète en Wi-Fi aux copies, activez **Paramètres → Vérification du transfert → Relire aussi l’original sur la caméra**.
 
-Dans Full, la deuxième lecture est systématique pour un déplacement, même si cette option est désactivée. La suppression n’est demandée qu’après vérification des fichiers à transférer pour ce clip. **Si la suppression reste incertaine, vérifiez les deux emplacements avant de reprendre.** LunaConnect ne renvoie pas automatiquement la demande. Arrêter un lot ne rétablit pas les clips déjà déplacés.
+**Pendant le transfert**, LunaConnect continue à envoyer un signal de présence. Si la caméra transmet la vidéo mais tarde à répondre aux commandes, la copie et sa vérification continuent. Après un délai de réponse dépassé, LunaConnect attend une nouvelle réponse valide et revérifie les fichiers avant toute suppression. Si la caméra reste silencieuse, le déplacement s’arrête. Le clip et son LRV restent sur la caméra et la copie vérifiée reste dans le dossier choisi.
+
+Sous Windows, LunaConnect demande au système de rester éveillé et au pilote Wi-Fi d’utiliser son mode multimédia si disponible. Ces demandes prennent fin après le lot, y compris en cas d’arrêt ou d’erreur. L’écran peut s’éteindre normalement.
+
+**En cas de coupure**, LunaConnect tente jusqu’à trois nouvelles lectures tant que la session reste valide. Si la caméra ignore la demande de reprise, la lecture repart du début. Si la session est perdue, gardez LunaConnect ouvert, reconnectez la caméra, vérifiez son réseau et relancez le transfert du clip vers le même dossier. L’application peut conserver un seul téléchargement interrompu jusqu’à sa fermeture. Elle relit intégralement la source pour vérifier une copie reprise. Un déplacement doit être confirmé de nouveau après une reconnexion.
+
+Dans Full, le déplacement copie et vérifie **tout le lot** avant le premier effacement. La deuxième lecture est systématique. Si une copie échoue ou si vous arrêtez la copie, les originaux restent sur la caméra.
+
+**Vidéos découpées.** La Luna peut associer plusieurs MP4 à un même enregistrement. Pour déplacer ou supprimer un enregistrement, sélectionnez toutes ses parties. Si des segments manquent à la sélection ou si les métadonnées ne permettent pas de vérifier les liens, LunaConnect bloque la suppression et garde les copies vérifiées. Utilisez **Copier** pour importer une partie seule. Une suppression directe, confirmée séparément, ne crée aucune copie.
+
+LunaConnect contrôle de nouveau le catalogue avant chaque suppression vidéo. **Si la suppression reste incertaine, vérifiez les deux emplacements avant de reprendre.** LunaConnect ne renvoie pas automatiquement la demande. Arrêter le nettoyage ne rétablit pas les enregistrements déjà supprimés.
 
 | [Galerie en mode sombre](docs/images/fr-dark.png) | [Confirmation avant suppression](docs/images/confirm.png) |
 | --- | --- |

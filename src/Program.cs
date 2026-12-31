@@ -54,6 +54,7 @@ internal sealed partial class MainWindow : Form
         FormClosing += (_, e) => {
             if (moving) { e.Cancel = true; closeAfter = true; job.Cancel(); return; }
             ready=false; timer.Stop(); StopPlayback(); previews.Cancel(); job.Cancel(); camera?.Dispose();
+            pending.Dispose();
             prefs.Bounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
             if (WindowState != FormWindowState.Minimized) prefs.Maximized = WindowState == FormWindowState.Maximized;
             Save();

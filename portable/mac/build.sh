@@ -23,6 +23,10 @@ case "$edition" in
 esac
 dotnet publish portable/LunaConnect.Core.csproj -c Release -o "$resources/core" -p:CopyOnly="$copy" -p:UiHarness="$harness"
 cp -R "$runtime" "$resources/runtime"
+if [[ $harness == false ]]; then
+  info=$("$resources/runtime/dotnet" "$resources/core/LunaConnect.Core.dll" --build-info </dev/null)
+  [[ "$info" == "LunaConnect $edition $version" ]] || { echo "Unexpected engine for $edition $version" >&2; exit 1; }
+fi
 cp LICENSE NOTICE.txt SECURITY.md "$resources/"
 xcrun swiftc -O -target arm64-apple-macos15.0 -parse-as-library portable/mac/Preview.swift -o "$app/Contents/MacOS/LunaPreview"
 xcrun swiftc -O -target arm64-apple-macos15.0 "${flags[@]}" portable/mac/main.swift -o "$app/Contents/MacOS/LunaConnect"

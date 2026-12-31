@@ -15,6 +15,11 @@ base=$stage/opt/lunaconnect
 mkdir -p "$base/core" "$stage/DEBIAN" "$stage/usr/share/applications" "$stage/usr/share/pixmaps"
 cp -R "$runtime" "$base/runtime"
 cp "$core"/LunaConnect.Core.* "$base/core/"
+info=$("$base/runtime/dotnet" "$base/core/LunaConnect.Core.dll" --build-info </dev/null)
+if [ "$info" != "LunaConnect $edition $version" ]; then
+    echo "Unexpected engine for $edition $version" >&2
+    exit 1
+fi
 cp assets/LunaConnect.png LICENSE NOTICE.txt SECURITY.md "$base/"
 cp assets/LunaConnect.png "$stage/usr/share/pixmaps/lunaconnect.png"
 install -m 755 portable/linux/lunaconnect.py "$base/lunaconnect"

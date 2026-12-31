@@ -8,6 +8,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../tests/RecordingChecks.cs"/>
+    <Compile Include="../src/Recording.cs"/>
+    <Compile Include="../tests/ControlChecks.cs"/>
     <Compile Include="../tests/Checks.cs;../src/PreviewRelay.cs;../src/Safety.cs;../src/Camera.cs;../src/Transfer.cs;../src/Wire.cs;../src/Preview.cs"/>
   </ItemGroup>
 </Project>

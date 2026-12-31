@@ -21,8 +21,19 @@ internal sealed class EventLoop : SynchronizationContext
         }
     }
 
-    static void Main()
+    static void Main(string[] args)
     {
+        if (args is ["--build-info"]) {
+#if UI_HARNESS
+            const string edition = "Test";
+#elif PRIVATE_MOVES
+            const string edition = "Full";
+#else
+            const string edition = "Copy";
+#endif
+            Console.WriteLine($"LunaConnect {edition} {typeof(EventLoop).Assembly.GetName().Version!.ToString(3)}");
+            return;
+        }
         Console.InputEncoding = Console.OutputEncoding = new UTF8Encoding(false);
         new EventLoop().Run();
     }
@@ -119,6 +130,7 @@ internal sealed partial class MainWindow
         StopPlayback();
         previews.Cancel();
         camera?.Dispose();
+        pending.Dispose();
         Closed=true;
         Send("closed");
     }

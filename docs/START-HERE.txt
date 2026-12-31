@@ -19,6 +19,7 @@ clips until your camera and firmware have been checked.
    approving it. Select a PC folder, copy a test clip and play it back.
 5. Full edition only. Moving just the MP4 also deletes the matched LRV
    without saving the LRV. A move rereads the camera before deletion.
+   Select all parts of a split recording. Use Copy for just one part.
    If a deletion is uncertain, check both locations before retrying.
 6. Click Play on a camera thumbnail to watch the LRV or original.
    In Full, Delete permanently erases the listed files and matched
@@ -42,7 +43,8 @@ micrologiciel ne sont pas validés.
    de le confirmer. Choisissez un dossier, copiez un clip et relisez-le.
 5. Édition Full uniquement. Déplacer le MP4 seul supprime aussi son LRV sans
    le copier. La caméra est relue avant suppression. En cas d’incertitude,
-   vérifiez les deux emplacements avant de reprendre.
+   vérifiez les deux emplacements avant de reprendre. Sélectionnez toutes
+   les parties d’une prise découpée. Pour une seule partie, utilisez Copier.
 6. Cliquez sur le triangle de lecture pour lire le LRV ou l’original.
    Dans Full, Supprimer efface définitivement les fichiers indiqués
    et le LRV associé sur la caméra sans faire de copie locale.

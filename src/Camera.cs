@@ -86,15 +86,19 @@ internal sealed record Shot(Media[] Files)
 
 internal record Stamp(long Size, string? Etag, DateTimeOffset? Modified)
 {
-    internal static Stamp From(HttpResponseMessage r)
+    internal static Stamp From(HttpResponseMessage r, long? resume = null)
     {
         var h = r.Content.Headers;
         if (h.ContentEncoding.Any(e => e != "identity") || h.ContentType?.MediaType?.StartsWith("text/") == true)
             throw new InvalidDataException();
         long? length = r.StatusCode switch {
-            HttpStatusCode.OK when h.ContentRange == null => h.ContentLength,
-            HttpStatusCode.PartialContent when h.ContentRange is { From: 0, To: 0, Unit:"bytes" } &&
+            HttpStatusCode.OK when resume == null && h.ContentRange == null => h.ContentLength,
+            HttpStatusCode.PartialContent when resume == null && h.ContentRange is { From: 0, To: 0, Unit:"bytes" } &&
                 h.ContentLength == 1 => h.ContentRange.Length,
+            HttpStatusCode.PartialContent when resume is > 0 &&
+                h.ContentRange is { Unit:"bytes", Length: long size } range &&
+                range.From == resume && range.To == size - 1 && size > resume &&
+                h.ContentLength == size - resume => size,
             _ => null
         };
         if (length is not > 0) throw new InvalidDataException();
@@ -104,14 +108,39 @@ internal record Stamp(long Size, string? Etag, DateTimeOffset? Modified)
 
 internal interface ISource
 {
+    bool Alive { get; }
     Task<Stamp?> Probe(Media file, CancellationToken token);
     Task<HttpResponseMessage> Fetch(Media file, CancellationToken token);
-    Task Delete(Media[] files, CancellationToken token);
+    Task<HttpResponseMessage> Range(Media file, long start, CancellationToken token);
+    Task<byte[]> ReadTail(Media file, Stamp stamp, CancellationToken token);
+    Task<Dictionary<Media,Recording>> Inspect(Media[] removals, CancellationToken token);
+    Task Delete(Media[] files, Func<CancellationToken,Task> validate, CancellationToken untilDispatch);
+}
+
+// null means the OS temporarily cannot identify the profile on an otherwise
+// unchanged adapter. It never gives permission to start a request.
+internal sealed class NetworkWindow
+{
+    long? missingSince;
+    internal bool Retain(bool? matches, bool transferring, long now)
+    {
+        if (matches == true) { missingSince = null; return true; }
+        if (matches == false || !transferring) return false;
+        missingSince ??= now;
+        return now - missingSince < 3000;
+    }
 }
 
 internal sealed class Camera(bool mock = false, int controlPort = 6666, int mediaPort = 18080, bool legacyMock = false,
-    IPAddress? local = null, Func<bool>? valid = null) : ISource, IDisposable
+    IPAddress? local = null, Func<bool?>? valid = null) : ISource, IDisposable
 {
+    internal readonly NetworkWindow Network = new();
+    internal string? NetworkFailure { get; private set; }
+    internal string? LinkFailure => link.Failure;
+    internal long HelloAge => link.HelloAge;
+    internal long ReplyAge => link.ReplyAge;
+    internal int MissedProbes => link.MissedProbes;
+    internal bool Transferring { set => link.Transferring = value; }
     readonly ControlLink link = new(mock && legacyMock);
     readonly HttpClient http = new(new SocketsHttpHandler {
         ConnectCallback = local == null ? null : async (context, token) => {
@@ -129,9 +158,35 @@ internal sealed class Camera(bool mock = false, int controlPort = 6666, int medi
         Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 8388608
     };
     public bool Alive => link.Alive;
+    internal bool KeepSession(bool? matches, bool moving)
+    {
+        if (!Alive) return false;
+        if (Network.Retain(matches,moving,Environment.TickCount64)) return true;
+        NetworkFailure = matches == false ? "changed-or-down" : "unavailable";
+        return false;
+    }
     internal void RequireNetwork()
     {
-        if (valid != null && !valid()) { Dispose(); throw new IOException("Network changed"); }
+        if (Alive && (valid == null || valid() == true)) return;
+        if (Alive) NetworkFailure = "unverified-at-dispatch";
+        Dispose();
+        throw new IOException("Network changed");
+    }
+    internal async Task WaitForNetwork(CancellationToken token)
+    {
+        var start = Environment.TickCount64;
+        while (Alive) {
+            token.ThrowIfCancellationRequested();
+            bool? matches = valid == null ? true : valid();
+            if (matches == true) return;
+            if (matches == false || Environment.TickCount64 - start >= 3000) {
+                NetworkFailure = matches == false ? "changed-or-down" : "unavailable";
+                break;
+            }
+            await Task.Delay(250,token).ConfigureAwait(false);
+        }
+        Dispose();
+        throw new IOException("Network unavailable");
     }
     internal Task Connect(CancellationToken token)
     {
@@ -140,21 +195,32 @@ internal sealed class Camera(bool mock = false, int controlPort = 6666, int medi
     }
     internal string Url(Media file) => Media.Valid(file.Path) ? new Uri(http.BaseAddress!, file.Path).AbsoluteUri : throw new InvalidDataException();
 
-    async Task<HashSet<string>> ListPages(int storage, CancellationToken token)
+    HashSet<Media>? indexed;
+    HashSet<Media>? inspected;
+    async Task<HashSet<string>> ListPages(int storage, CancellationToken token, bool strict = false,
+        Func<byte[],Task<byte[]>>? pageReader = null)
     {
         var paths = new HashSet<string>(StringComparer.Ordinal);
+        int? advertised = null;
         for (int offset = 0; offset < 100000;)
         {
-            var data = await link.Exchange(13, Wire.Page(storage, offset), token);
+            token.ThrowIfCancellationRequested();
+            var body=Wire.Page(storage,offset);
+            var data = pageReader==null ? await link.Exchange(13,body,token,RequireNetwork) : await pageReader(body);
             if (data.Length == 0 || data is [0]) break;
             var (page, total) = Wire.Decode(data);
+            if (strict && advertised != null && total != advertised) throw new UnsafeRecording();
+            advertised = total;
             if (page.Count == 0) break;
             if (page.Count > 500 || paths.Count + page.Count > 100000) throw new InvalidDataException();
             int before = paths.Count;
             paths.UnionWith(page);
+            if (strict && paths.Count != before+page.Count) throw new UnsafeRecording();
             offset += page.Count;
             if (paths.Count == before || offset >= total || (total == null && page.Count < 50)) break;
         }
+        if (strict && (advertised != paths.Count || paths.Any(path => !Media.Valid(path))))
+            throw new UnsafeRecording();
         return paths;
     }
 
@@ -164,6 +230,7 @@ internal sealed class Camera(bool mock = false, int controlPort = 6666, int medi
     {
         for (int attempt=0; ; attempt++)
         {
+            await WaitForNetwork(token);
             using var request = new HttpRequestMessage(HttpMethod.Get, sample ?? "/storage_internal/DCIM/");
             if (sample!=null) request.Headers.Range = new RangeHeaderValue(0,0);
             using var response = await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token);
@@ -183,10 +250,12 @@ internal sealed class Camera(bool mock = false, int controlPort = 6666, int medi
             Regex.Matches(html, @"<a\s+href=""([^""]{1,512})""", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1))
                 .Select(m => Uri.UnescapeDataString(WebUtility.HtmlDecode(m.Groups[1].Value)));
         var result = new List<string>();
+        await WaitForNetwork(token);
         var dirs = Links(await http.GetStringAsync(root, token)).Where(d => Regex.IsMatch(d, @"\ACamera\d{1,4}/\z"));
         foreach (var dir in dirs.Distinct().Take(100))
         {
             string folder = root + dir;
+            await WaitForNetwork(token);
             foreach (string name in Links(await http.GetStringAsync(folder, token)))
                 if (Media.Valid(folder + name)) result.Add(folder + name);
         }
@@ -215,12 +284,63 @@ internal sealed class Camera(bool mock = false, int controlPort = 6666, int medi
             catch (HttpRequestException) { }
         }
         if (answered == 0 || paths.Count != 0 && !paths.Any(Media.Valid)) throw new InvalidDataException();
-        return Shot.Group(paths);
+        var result = Shot.Group(paths);
+        indexed = result.SelectMany(s=>s.Files).ToHashSet();
+        return result;
+    }
+
+    public async Task<byte[]> ReadTail(Media file, Stamp stamp, CancellationToken token)
+    {
+        long offset = Math.Max(0,stamp.Size-Recording.TailSize);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+        limit.CancelAfter(TimeSpan.FromSeconds(15));
+        using var response = await Get(file,false,limit.Token,offset==0 ? null : offset);
+        if (Stamp.From(response,offset==0 ? null : offset)!=stamp) throw new UnsafeRecording();
+        await using var stream = await response.Content.ReadAsStreamAsync(limit.Token);
+        var buffer = new byte[checked((int)(stamp.Size-offset))];
+        await stream.ReadExactlyAsync(buffer,limit.Token);
+        return buffer;
+    }
+
+    // A delete on the camera can apply to the entire recording, even when
+    // the request names only its last segment. Inspect unselected clips too.
+    public async Task<Dictionary<Media,Recording>> Inspect(Media[] removals, CancellationToken token)
+    {
+        inspected=null;
+        var result = new Dictionary<Media,Recording>();
+        foreach (bool sd in removals.Where(m=>m.Video).Select(m=>m.Sd).Distinct()) {
+            var paths = await ListPages(sd ? 3 : 2,token,strict:true);
+            var videos = paths.Select(p=>new Media(p)).Where(m=>m.Video && m.Sd==sd).ToHashSet();
+            if (indexed != null && !videos.SetEquals(indexed.Where(m=>m.Video && m.Sd==sd)))
+                throw new UnsafeRecording();
+            foreach (var file in videos) {
+                var stamp = await Probe(file,token) ?? throw new UnsafeRecording();
+                var buffer = await ReadTail(file,stamp,token);
+                result.Add(file,Recording.Parse(file,stamp,buffer));
+            }
+        }
+        inspected=result.Keys.ToHashSet();
+        return result;
+    }
+
+    async Task RecheckCatalogue(Media[] files,Func<byte[],Task<byte[]>> read,CancellationToken token)
+    {
+        foreach (bool sd in files.Where(m=>m.Video).Select(m=>m.Sd).Distinct()) {
+            var paths=await ListPages(sd?3:2,token,strict:true,pageReader:read);
+            var current=paths.Select(p=>new Media(p)).Where(m=>m.Video && m.Sd==sd).ToHashSet();
+            VerifyInventory(inspected,current,files,sd);
+        }
+    }
+
+    internal static void VerifyInventory(HashSet<Media>? previous,HashSet<Media> current,Media[] files,bool sd)
+    {
+        if (previous==null || !current.SetEquals(previous.Where(m=>m.Sd==sd)) ||
+            files.Any(m=>m.Video && m.Sd==sd && !current.Contains(m))) throw new UnsafeRecording();
     }
 
     async Task<HttpResponseMessage> Get(Media file, bool probe, CancellationToken token, long? start = null)
     {
-        RequireNetwork();
+        await WaitForNetwork(token);
         using var request = new HttpRequestMessage(HttpMethod.Get, Url(file));
         request.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true };
         request.Headers.AcceptEncoding.ParseAdd("identity");
@@ -237,14 +357,24 @@ internal sealed class Camera(bool mock = false, int controlPort = 6666, int medi
         return Stamp.From(r);
     }
 
-    internal Task<HttpResponseMessage> Range(Media file, long start, CancellationToken token) => Get(file,false,token,start);
+    public Task<HttpResponseMessage> Range(Media file, long start, CancellationToken token) => Get(file,false,token,start);
     public Task<HttpResponseMessage> Fetch(Media file, CancellationToken token) => Get(file, false, token);
-    public async Task Delete(Media[] files, CancellationToken token)
+    public async Task Delete(Media[] files, Func<CancellationToken,Task> validate, CancellationToken untilDispatch)
     {
 #if PRIVATE_MOVES
-        if (files.Length is < 1 or > 50 || !Alive) throw new InvalidOperationException();
-        RequireNetwork();
-        await link.Exchange(12, Wire.DeleteBody(files.Select(f => f.Path)), token);
+        bool dispatched = false;
+        try {
+            if (files.Length is < 1 or > 50 || !Alive) throw new InvalidOperationException();
+            await link.Exchange(12, Wire.DeleteBody(files.Select(f => f.Path)), CancellationToken.None, () => {
+                // Recheck after any outstanding heartbeat, at the actual write boundary.
+                RequireNetwork();
+                untilDispatch.ThrowIfCancellationRequested();
+                dispatched = true;
+            }, untilDispatch, WaitForNetwork, validate,(read,token)=>RecheckCatalogue(files,read,token));
+            indexed?.ExceptWith(files);
+            inspected?.ExceptWith(files);
+        }
+        catch (Exception ex) when (!dispatched) { throw new DeleteNotSent(ex); }
 #else
         await Task.FromException(new NotSupportedException("Copy-only edition"));
 #endif

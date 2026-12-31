@@ -8,6 +8,22 @@ internal sealed partial class MainWindow
     CameraNetwork? approved;
     readonly MovePermit permit = new();
 
+    static bool? MatchNetwork(CameraNetwork expected, CameraNetwork? current)
+    {
+        if (current != null) return current == expected;
+        // A disappearing adapter or changed IP ends the session immediately.
+        // A missing Windows profile alone may be a transient OS lookup failure.
+        try {
+            var nic = NetworkInterface.GetAllNetworkInterfaces().SingleOrDefault(n =>
+                n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 &&
+                n.OperationalStatus == OperationalStatus.Up && Guid.TryParse(n.Id, out var id) && id == expected.Adapter);
+            if (nic != null && nic.GetIPProperties().UnicastAddresses.Any(u=>u.Address.Equals(expected.Local)))
+                return null;
+        }
+        catch { }
+        return false;
+    }
+
     static CameraNetwork? CurrentNetwork()
     {
         try

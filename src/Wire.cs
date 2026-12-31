@@ -96,13 +96,23 @@ internal static class Wire
     }
 }
 
-internal sealed class ControlLink(bool simulation) : IDisposable
+internal sealed class ControlLink(bool simulation, TimeSpan? interval = null, TimeSpan? probeTimeout = null) : IDisposable
 {
     readonly TcpClient client = new(System.Net.Sockets.AddressFamily.InterNetwork) { NoDelay = true };
     readonly SemaphoreSlim mutex = new(1);
+    readonly SemaphoreSlim writer = new(1);
     readonly CancellationTokenSource life = new();
     byte seq = 0x24;
     ushort request = 12;
+    long lastHello, lastReply;
+    Task<byte[]?>? incoming;
+    int consecutiveMisses, missedProbes;
+    internal volatile bool Transferring;
+    internal int MissedProbes => Volatile.Read(ref missedProbes);
+    internal string? Failure { get; private set; }
+    internal long HelloAge => Age(Interlocked.Read(ref lastHello));
+    internal long ReplyAge => Age(Interlocked.Read(ref lastReply));
+    static long Age(long tick) => tick == 0 ? -1 : Environment.TickCount64 - tick;
     internal bool Alive => !life.IsCancellationRequested;
     internal async Task Open(string host, int port, CancellationToken token, System.Net.IPAddress? local = null)
     {
@@ -110,46 +120,175 @@ internal sealed class ControlLink(bool simulation) : IDisposable
         timeout.CancelAfter(4000);
         if (local != null) client.Client.Bind(new System.Net.IPEndPoint(local,0));
         await client.ConnectAsync(host, port, timeout.Token);
-        await client.GetStream().WriteAsync(Wire.Packet(seq++), timeout.Token);
+        await Write(0, 0, null, timeout.Token);
         _ = Heartbeat();
+    }
+
+    // Serialize the sequence number and the complete frame, not the reply.
+    // A type-5 hello has no request ID and needs no reader of its own.
+    async Task Write(ushort code, ushort id, byte[]? body, CancellationToken ct, Action? beforeWrite = null,
+        CancellationToken? wait = null)
+    {
+#if !PRIVATE_MOVES
+        if (code==12) throw new NotSupportedException("Copy-only edition");
+#endif
+        await writer.WaitAsync(wait ?? ct).ConfigureAwait(false);
+        try {
+            var stream = client.GetStream();
+            ct.ThrowIfCancellationRequested();
+            beforeWrite?.Invoke();
+            await stream.WriteAsync(Wire.Packet(seq++, code, id, body), ct).ConfigureAwait(false);
+            if (code == 0) Interlocked.Exchange(ref lastHello,Environment.TickCount64);
+        }
+        finally { writer.Release(); }
     }
 
     async Task Heartbeat()
     {
         try
         {
-            while (Alive)
+            using var timer = new PeriodicTimer(interval ?? TimeSpan.FromSeconds(3));
+            Task ping = Task.CompletedTask;
+            while (await timer.WaitForNextTickAsync(life.Token).ConfigureAwait(false))
             {
-                await Task.Delay(3000, life.Token);
-                await Exchange(15, [], life.Token, hello: true);
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(life.Token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(5));
+                await Write(0, 0, null, timeout.Token).ConfigureAwait(false);
+                // Never queue a backlog of probes behind a slow reply.
+                if (ping.IsCompleted && mutex.CurrentCount != 0) ping = Ping();
             }
         }
-        catch { Dispose(); }
+        catch (Exception ex) { Fail("hello",ex); }
     }
 
-    // One outstanding request. A broken or timed-out frame ends the session.
-    internal async Task<byte[]> Exchange(ushort code, byte[] body, CancellationToken token, bool hello = false)
+    async Task Ping()
     {
-        await mutex.WaitAsync(token);
+        try {
+            if (!await mutex.WaitAsync(0,life.Token).ConfigureAwait(false)) return;
+            try {
+                if (!await Probe(life.Token).ConfigureAwait(false) && !Transferring && consecutiveMisses >= 3)
+                    Fail("idle-probes",new TimeoutException());
+            }
+            finally { mutex.Release(); }
+        }
+        catch (Exception ex) { Fail("probe",ex); }
+    }
+
+    // The reply deadline only limits the wait. The single TCP reader owns any
+    // partial header/body until the frame is complete or the session ends.
+    async Task<bool> Probe(CancellationToken wait)
+    {
+        ushort id = request++;
+        using var send = CancellationTokenSource.CreateLinkedTokenSource(life.Token);
+        send.CancelAfter(TimeSpan.FromSeconds(5));
+        await Write(15,id,[],send.Token,wait.ThrowIfCancellationRequested,wait).ConfigureAwait(false);
+        using var reply = CancellationTokenSource.CreateLinkedTokenSource(wait,life.Token);
+        reply.CancelAfter(probeTimeout ?? TimeSpan.FromSeconds(30));
+        try { await Response(15,id,reply.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (Alive && !wait.IsCancellationRequested && reply.IsCancellationRequested) {
+            consecutiveMisses++;
+            Interlocked.Increment(ref missedProbes);
+            return false;
+        }
+        consecutiveMisses = 0;
+        return true;
+    }
+
+    void Fail(string stage, Exception ex)
+    {
+        if (Alive) Failure = stage + "-" + ex.GetType().Name;
+        Dispose();
+    }
+
+    // All requests share the same reader and writer, including recovery probes.
+    internal async Task<byte[]> Exchange(ushort code, byte[] body, CancellationToken token, Action? beforeWrite = null,
+        CancellationToken untilDispatch = default, Func<CancellationToken,Task>? ready = null,
+        Func<CancellationToken,Task>? validate = null,
+        Func<Func<byte[],Task<byte[]>>,CancellationToken,Task>? inventory = null)
+    {
+        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(token, life.Token, untilDispatch);
+        await mutex.WaitAsync(waiting.Token).ConfigureAwait(false);
+        bool sending = false, validating = false;
         try
         {
+            if (ready != null) await ready(waiting.Token).ConfigureAwait(false);
+            if (code == 12 && consecutiveMisses != 0 && !await Probe(waiting.Token).ConfigureAwait(false))
+                throw new ControlUnavailable();
+            if (validate != null) {
+                validating = true;
+                await validate(waiting.Token).ConfigureAwait(false);
+                validating = false;
+            }
+            if (inventory != null) {
+                // The caller can only read index pages here. Re-entering Exchange
+                // would deadlock and dropping the mutex would invalidate the check.
+                async Task<byte[]> Page(byte[] requestBody) {
+                    if (ready != null) await ready(waiting.Token).ConfigureAwait(false);
+                    using var limit=CancellationTokenSource.CreateLinkedTokenSource(waiting.Token);
+                    limit.CancelAfter(TimeSpan.FromSeconds(10));
+                    var pageId=request++;
+                    try {
+                        await Write(13,pageId,requestBody,limit.Token).ConfigureAwait(false);
+                        return await Response(13,pageId,limit.Token).ConfigureAwait(false);
+                    }
+                    catch (CameraRefusal) { throw; }
+                    catch (Exception ex) { Fail("inventory",ex); throw; }
+                }
+                validating=true;
+                await inventory(Page,waiting.Token).ConfigureAwait(false);
+                validating=false;
+            }
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token, life.Token);
-            timeout.CancelAfter(TimeSpan.FromSeconds(hello || code == 12 ? 30 : 10));
+            timeout.CancelAfter(TimeSpan.FromSeconds(code == 12 ? 30 : 10));
+            waiting.CancelAfter(TimeSpan.FromSeconds(5));
             var ct = timeout.Token;
-            var stream = client.GetStream();
-            if (hello) await stream.WriteAsync(Wire.Packet(seq++), ct);
             ushort id = request++;
-            await stream.WriteAsync(Wire.Packet(seq++, code, id, body), ct);
+            await Write(code, id, body, ct, () => {
+                waiting.Token.ThrowIfCancellationRequested();
+                beforeWrite?.Invoke();
+                sending = true;
+            }, waiting.Token).ConfigureAwait(false);
+            return await Response(code,id,ct).ConfigureAwait(false);
+        }
+        catch (Exception) when (validating) { throw; }
+        catch (ControlUnavailable) { throw; }
+        catch (CameraRefusal) { throw; }
+        catch (OperationCanceledException) when (!sending && untilDispatch.IsCancellationRequested) { throw; }
+        catch (Exception ex) { Fail("command-" + code,ex); throw; }
+        finally { mutex.Release(); }
+    }
+
+    async Task<byte[]> Response(ushort code, ushort id, CancellationToken ct)
+    {
+        while (true) {
+            ct.ThrowIfCancellationRequested();
+            incoming ??= ReadFrame();
+            var raw = await incoming.WaitAsync(ct).ConfigureAwait(false) ?? throw new EndOfStreamException();
+            incoming = null;
+            // A delayed reply, even a refusal, belongs only to its original request.
+            if (BinaryPrimitives.ReadUInt16LittleEndian(raw.AsSpan(3)) != id) continue;
+            ushort status = BinaryPrimitives.ReadUInt16LittleEndian(raw);
+            if (status != 200 && !(simulation && status == code)) throw new CameraRefusal(status);
+            Interlocked.Exchange(ref lastReply,Environment.TickCount64);
+            return raw[9..^4];
+        }
+    }
+
+    async Task<byte[]?> ReadFrame()
+    {
+        try {
+            var stream = client.GetStream();
+            var ct = life.Token;
             var head = new byte[12];
             while (true)
             {
-                await stream.ReadExactlyAsync(head, ct);
+                await stream.ReadExactlyAsync(head, ct).ConfigureAwait(false);
                 if (!head.AsSpan(0,4).SequenceEqual("UCD2"u8)) throw new InvalidDataException();
                 int n = BinaryPrimitives.ReadInt32LittleEndian(head.AsSpan(8));
                 if (n is < 0 or > 8388608) throw new InvalidDataException();
                 byte[] raw = new byte[n + 4];
-                await stream.ReadExactlyAsync(raw, ct);
-                if (head[6] != 4 || n < 9 || BinaryPrimitives.ReadUInt16LittleEndian(raw.AsSpan(3)) != id) continue;
+                await stream.ReadExactlyAsync(raw, ct).ConfigureAwait(false);
+                if (head[6] != 4 || n < 9) continue;
                 ushort status = BinaryPrimitives.ReadUInt16LittleEndian(raw);
                 if (status >= 8192) continue;
                 if (!simulation)
@@ -160,13 +299,11 @@ internal sealed class ControlLink(bool simulation) : IDisposable
                     if (Wire.Checksum(message) != BinaryPrimitives.ReadUInt32LittleEndian(raw.AsSpan(n)))
                         throw new InvalidDataException();
                 }
-                if (status != 200 && !(simulation && status == code)) throw new CameraRefusal(status);
-                return raw[9..n];
+                return raw;
             }
         }
-        catch (CameraRefusal) { throw; }
-        catch { Dispose(); throw; }
-        finally { mutex.Release(); }
+        // The last waiter may already have timed out when the socket closes.
+        catch (Exception ex) { Fail("read",ex); return null; }
     }
 
     public void Dispose()
@@ -177,3 +314,4 @@ internal sealed class ControlLink(bool simulation) : IDisposable
 }
 
 internal sealed class CameraRefusal(int status) : IOException($"UCD2 {status}");
+internal sealed class ControlUnavailable : IOException { }

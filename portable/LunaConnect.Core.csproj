@@ -5,12 +5,13 @@
     <UseAppHost>false</UseAppHost>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>1.4.0</Version>
+    <Version>1.4.4</Version>
     <DebugType>none</DebugType>
     <DefineConstants Condition="'$(CopyOnly)' != 'true'">$(DefineConstants);PRIVATE_MOVES</DefineConstants>
     <DefineConstants Condition="'$(UiHarness)' == 'true'">$(DefineConstants);UI_HARNESS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../src/Recording.cs"/>
     <Compile Include="../src/Camera.cs;../src/Preview.cs;../src/PreviewRelay.cs;../src/Safety.cs;../src/Session.cs;../src/Transfer.cs;../src/Wire.cs"/>
     <EmbeddedResource Include="../src/UI/*;../assets/LunaConnect.png;bridge.js"/>
     <EmbeddedResource Include="../tests/desktop.js" Condition="'$(UiHarness)' == 'true'"/>

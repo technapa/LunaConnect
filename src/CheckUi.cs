@@ -7,6 +7,8 @@ internal sealed partial class MainWindow
     // Only --check-ui reaches this method. Its camera is hardwired to loopback.
     async Task CheckUi()
     {
+        // The layout assertions below use CSS pixels, even on a scaled Windows display.
+        web.ZoomFactor = 96d / DeviceDpi;
         async Task<string> Js(string js) => await web.ExecuteScriptAsync(js);
         async Task Until(string expression)
         {
@@ -107,7 +109,7 @@ internal sealed partial class MainWindow
             await Js("$('clipMode').value='lrv';$('clipMode').onchange();document.querySelector('.check').click()");
             await Until("$('fileTypes').textContent==='1 MP4 · 1 LRV'");
             await Js("$('copy').click()");
-            await Until("!moving && history.length===3 && rows.length===3 && items.length===4 && history[2].endsWith('.lrv')");
+            await Until("!moving && history.length===3 && rows.length===2 && history[0]===history[1] && items.length===4 && history[2].endsWith('.lrv')");
             await Js("document.querySelector('[data-filter=all]').click();document.querySelectorAll('.check')[1].click()");
             foreach (var language in new[]{"fr","en"})
                 foreach (var mode in new[]{"light","dark"})
@@ -122,8 +124,8 @@ internal sealed partial class MainWindow
             await Capture("settings");
 #if !PRIVATE_MOVES
             await Js("$('options').close();send('move',{ids:[...selected],folder,clipMode:prefs.clipMode})");
-            await Until("!canMove && $('move').hidden && $('notice').textContent.includes('Copy-only') && items.length===4 && rows.length===3");
-            File.WriteAllText(Path.Combine(data,"ok.txt"),"Copy-only mode rejected move, 3 files copied");
+            await Until("!canMove && $('move').hidden && $('notice').textContent.includes('Copy-only') && items.length===4 && rows.length===2");
+            File.WriteAllText(Path.Combine(data,"ok.txt"),"Copy-only mode rejected move, 2 files saved, MP4 reused");
 #else
             await Js("$('options').close();send('move',{ids:[...selected],folder,clipMode:prefs.clipMode,permit:'invalid'})");
             await Until("!moving && $('notice').textContent.includes('expired') && history.length===3 && items.length===4");
@@ -133,7 +135,7 @@ internal sealed partial class MainWindow
             await Until("asking && !!movePermit && !$('confirm').hidden && $('info').textContent.includes('Suppression sans copie sur le PC · 1 LRV') && $('fileTypes').textContent==='1 MP4'");
             await Capture("confirm");
             await Js("$('confirm').click()");
-            await Until("!moving && history.length===4 && rows.length===4 && eligible().length===3 && items.length===3");
+            await Until("!moving && history.length===4 && rows.length===2 && history[3]===history[0] && eligible().length===3 && items.length===3");
             await Connect();
             await Until("!busy && items.length===3 && items.filter(f=>f.sd).length===1 && !items.some(f=>f.name.endsWith('.lrv'))");
             await Capture("done");
@@ -144,7 +146,7 @@ internal sealed partial class MainWindow
             await Js("$('strict').checked=true;save();$('move').click()");
             await Until("!!movePermit && !$('confirm').disabled");
             await Js("$('confirm').click()");
-            await Until("!moving && history.length===5 && rows.length===5 && items.length===2 && eligible().length===2");
+            await Until("!moving && history.length===5 && rows.length===3 && items.length===2 && eligible().length===2");
             if (prefs.ClipMode!="lrv" || prefs.Language!="fr" || !prefs.LanguageChosen) throw new Exception("settings");
             await Js("document.querySelector('[data-filter=all]').click()");
             await Until("visible().length===2 && visible().every(f=>!f.sd)");
@@ -152,7 +154,7 @@ internal sealed partial class MainWindow
             await Js("document.querySelector('.check').click();$('move').click()");
             await Until("asking && !!movePermit && $('info').textContent.includes('1 MP4 · 1 LRV') && !$('info').textContent.includes(t('discard'))");
             await Js("$('confirm').click()");
-            await Until("!moving && history.length===7 && rows.length===7 && items.length===1 && !items[0].video");
+            await Until("!moving && history.length===7 && rows.length===5 && items.length===1 && !items[0].video");
             var persisted = System.Text.Json.JsonSerializer.Deserialize<Settings>(
                 File.ReadAllText(Path.Combine(data,"settings.json")),Json);
             if (persisted is not {LanguageChosen:true, Language:"fr", ClipMode:"lrv", Strict:true})
